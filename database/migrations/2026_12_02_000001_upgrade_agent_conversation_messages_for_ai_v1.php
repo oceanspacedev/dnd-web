@@ -43,6 +43,100 @@ return new class extends AiMigration
     }
 
     /**
+     * Reverse the migrations.
+     *
+     * The laravel/ai 1.0 upgrade guide publishes this change without a down().
+     * Rolling it back restores the columns and index that up() removed so the
+     * migration can run again.
+     */
+    public function down(): void
+    {
+        $table = config('ai.conversations.tables.messages', 'agent_conversation_messages');
+
+        Schema::connection($this->getConnection())->table($table, function (Blueprint $blueprint) {
+            $blueprint->text('tool_calls')->nullable();
+            $blueprint->text('tool_results')->nullable();
+            $blueprint->text('approval_state')->nullable();
+        });
+
+        $this->restoreLegacyColumns($table);
+
+        Schema::connection($this->getConnection())->table($table, function (Blueprint $blueprint) {
+            $blueprint->text('tool_calls')->nullable(false)->change();
+            $blueprint->text('tool_results')->nullable(false)->change();
+            $blueprint->dropColumn(['steps', 'status']);
+            $blueprint->dropIndex('participant_index');
+            $blueprint->index(['participant_type', 'participant_id'], 'participant_index');
+        });
+    }
+
+    /**
+     * Put tool calls and results back from the steps JSON before those columns become required again.
+     */
+    protected function restoreLegacyColumns(string $table): void
+    {
+        $this->query($table)
+            ->orderBy('id')
+            ->chunkById(100, function (Collection $rows) use ($table): void {
+                foreach ($rows as $row) {
+                    [$calls, $results] = $this->legacyToolPayload($row->steps ?? null);
+
+                    $this->query($table)->where('id', $row->id)->update([
+                        'tool_calls' => json_encode($calls),
+                        'tool_results' => json_encode($results),
+                    ]);
+                }
+            });
+
+        $this->query($table)->whereNull('tool_calls')->update(['tool_calls' => '[]']);
+        $this->query($table)->whereNull('tool_results')->update(['tool_results' => '[]']);
+    }
+
+    /**
+     * Split a stored steps payload into the tool_calls and tool_results columns up() removed.
+     *
+     * @return array{0: list<array<string, mixed>>, 1: list<array<string, mixed>>}
+     */
+    protected function legacyToolPayload(?string $stepsJson): array
+    {
+        $calls = [];
+        $results = [];
+
+        foreach ($this->decoded($stepsJson) as $step) {
+            if (! is_array($step)) {
+                continue;
+            }
+
+            foreach ($step['tool_calls'] ?? [] as $call) {
+                if (! is_array($call)) {
+                    continue;
+                }
+
+                $result = ['id' => $call['id'] ?? null];
+                $hasResult = false;
+
+                foreach (['result', 'denied', 'failed'] as $key) {
+                    if (! array_key_exists($key, $call)) {
+                        continue;
+                    }
+
+                    $result[$key] = $call[$key];
+                    unset($call[$key]);
+                    $hasResult = true;
+                }
+
+                if ($hasResult && ($result['id'] ?? null) !== null) {
+                    $results[] = $result;
+                }
+
+                $calls[] = $call;
+            }
+        }
+
+        return [$calls, $results];
+    }
+
+    /**
      * Rewrite one conversation's assistant rows as steps, each result landing on the call that made it.
      */
     protected function backfill(string $table, string $conversationId): void
