@@ -133,8 +133,9 @@ function filamentLogin(username, password) {
 
   const snapshotMatch = loginPage.body.match(/wire:snapshot="([^"]+)"/);
   const csrfMatch = loginPage.body.match(/name="csrf-token" content="([^"]+)"/);
+  const updateUriMatch = loginPage.body.match(/data-update-uri="([^"]+)"/);
 
-  if (!snapshotMatch || !csrfMatch) {
+  if (!snapshotMatch || !csrfMatch || !updateUriMatch) {
     return {};
   }
 
@@ -156,7 +157,8 @@ function filamentLogin(username, password) {
     ],
   });
 
-  const login = http.post(`${baseUrl}/livewire/update`, payload, {
+  const updatePath = updateUriMatch[1].replace(/&amp;/g, '&').replace(/^https?:\/\/[^/]+/i, '');
+  const login = http.post(`${baseUrl}${updatePath}`, payload, {
     headers: {
       Accept: 'application/json',
       'Content-Type': 'application/json',

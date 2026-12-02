@@ -108,7 +108,7 @@ class UserFixesTest extends TestCase
         $options = $this->rawSelectOptions($page->instance()->form, 'divisi_id');
 
         // Daftar datar tanpa judul badan usaha (divisis.area_id tidak bisa diandalkan), tidak difilter Area (ULS).
-        $this->assertContainsOnly('string', $options);
+        $this->assertContainsOnlyString($options);
         $this->assertSame('OPERASIONAL', $options[$this->opsCoo->id]);
         $this->assertSame('KHUSUS COO', $options[$this->cooOnly->id]);
         $this->assertSame('UMUM (COO)', $options[$umumCoo->id]);
@@ -706,8 +706,8 @@ class UserFixesTest extends TestCase
         }, 'imports/users/admin.xlsx', $disk);
 
         $page = Livewire::test(ListUsers::class)->call('processImport', ['file' => 'imports/users/admin.xlsx']);
-        // Dibaca sebelum assertNotified (yang mengambil notifikasi dari session).
-        $notifications = collect(session()->get('filament.claimed_notifications') ?? session()->get('filament.notifications', []));
+        // Dibaca sebelum assertNotified, yang mengambil notifikasi dari mailbox.
+        $notifications = collect($this->filamentNotifications());
         $page->assertNotified('2 Admin Dibatasi ke Area Tertentu');
 
         $created = User::query()->where('username', 'admin_excel')->firstOrFail();

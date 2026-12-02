@@ -67,7 +67,7 @@ class KpiReminderSettingResource extends Resource
      * Tidak ada policy untuk KpiReminderSetting; tanpa override ini Filament (mode non-strict)
      * mengizinkan create/edit/delete/bulk delete begitu halaman terbuka.
      */
-    public static function getAuthorizationResponse(string $action, ?Model $record = null): Response
+    public static function getAuthorizationResponse(string|\UnitEnum $action, ?Model $record = null): Response
     {
         return static::canManage()
             ? Response::allow()

@@ -451,7 +451,7 @@ class LeaderboardAnalyticsScopeTest extends TestCase
                 [$this->ulsStaff->id, $this->gmdStaff->id, $this->cooTeam->id],
                 $this->summaryUserIds($export),
             );
-            $monthlyNames = array_unique(array_column($this->exportProperty($export, 'monthlySummaryRows'), 2));
+            $monthlyNames = array_values(array_unique(array_column($this->exportProperty($export, 'monthlySummaryRows'), 2)));
             $this->assertEqualsCanonicalizing(['ULS STAFF', 'GMD STAFF', 'COO TEAM'], $monthlyNames);
 
             return true;

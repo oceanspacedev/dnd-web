@@ -77,8 +77,8 @@ class AppServiceProvider extends ServiceProvider
         Section::configureUsing(fn (Section $section) => $section
             ->columnSpanFull());
 
-        // Host Filament layout override must win over Mekaya's prepended package views
-        // (Filament v4 removed <x-filament-panels::sidebar>; Mekaya's fallback broke panels).
+        // Host Filament layout override must win over Mekaya's package views.
+        // The published layout tracks Mekaya's Filament 5 chrome (Width enum, panel hooks).
         View::prependNamespace(
             'filament-panels',
             resource_path('views/vendor/filament-panels'),

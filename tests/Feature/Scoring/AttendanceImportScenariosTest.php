@@ -719,7 +719,7 @@ class AttendanceImportScenariosTest extends TestCase
      */
     private function lastNotification(): array
     {
-        return collect(session('filament.claimed_notifications') ?? session('filament.notifications'))->last() ?? [];
+        return $this->lastFilamentNotification();
     }
 
     /**

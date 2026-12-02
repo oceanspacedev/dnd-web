@@ -4,9 +4,9 @@ namespace Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
 
-class Laravel12SkeletonTest extends TestCase
+class Laravel13SkeletonTest extends TestCase
 {
-    public function test_project_uses_laravel_12_entrypoints_and_env_names(): void
+    public function test_project_uses_laravel_13_entrypoints_and_env_names(): void
     {
         $root = dirname(__DIR__, 2);
 
@@ -15,8 +15,9 @@ class Laravel12SkeletonTest extends TestCase
         $phpunit = (string) file_get_contents($root.'/phpunit.xml');
         $composer = json_decode((string) file_get_contents($root.'/composer.json'), true);
 
-        $this->assertTrue(str_starts_with((string) ($composer['require']['laravel/framework'] ?? ''), '^12.'));
-        $this->assertTrue(str_starts_with((string) ($composer['require']['filament/filament'] ?? ''), '^4.'));
+        $this->assertTrue(str_starts_with((string) ($composer['require']['laravel/framework'] ?? ''), '^13.'));
+        $this->assertTrue(str_starts_with((string) ($composer['require']['filament/filament'] ?? ''), '^5.'));
+        $this->assertTrue(str_starts_with((string) ($composer['require']['livewire/livewire'] ?? ''), '^4.'));
         $this->assertFileDoesNotExist($root.'/app/Providers/AuthServiceProvider.php');
         $this->assertStringContainsString('handleCommand', $artisan);
         $this->assertStringNotContainsString('Contracts\\Console\\Kernel', $artisan);
