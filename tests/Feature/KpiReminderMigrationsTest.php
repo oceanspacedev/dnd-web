@@ -70,4 +70,24 @@ class KpiReminderMigrationsTest extends TestCase
         $this->assertFalse(Schema::hasTable('kpi_reminder_cache'));
         $this->assertFalse(Schema::hasTable('kpi_reminder_cache_locks'));
     }
+
+    public function test_penilaian_type_migration_extends_enum_and_is_reversible(): void
+    {
+        Schema::create('kpi_reminder_settings', function (Blueprint $table) {
+            $table->id();
+            $table->string('title');
+            $table->enum('type', ['pembuatan_kpi', 'pengisian_kpi'])->default('pengisian_kpi');
+        });
+        DB::table('kpi_reminder_settings')->insert(['title' => 'Lama', 'type' => 'pembuatan_kpi']);
+
+        $migration = require database_path('migrations/2026_12_04_100000_add_penilaian_type_to_kpi_reminder_settings_table.php');
+        $migration->up();
+
+        DB::table('kpi_reminder_settings')->insert(['title' => 'Penilaian', 'type' => 'penilaian']);
+        $this->assertSame(2, DB::table('kpi_reminder_settings')->count());
+
+        $migration->down();
+
+        $this->assertSame(['pembuatan_kpi'], DB::table('kpi_reminder_settings')->pluck('type')->all());
+    }
 }
