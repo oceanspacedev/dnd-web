@@ -17,7 +17,6 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
-use Livewire\Mechanisms\ComponentRegistry;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Tests\TestCase;
 
@@ -118,7 +117,7 @@ class EmailOtpLoginTest extends TestCase
 
         $this->assertSame(
             EmailLogin::class,
-            resolve(ComponentRegistry::class)->getClass('email-login'),
+            app('livewire.finder')->resolveClassComponentClassName('email-login'),
         );
     }
 

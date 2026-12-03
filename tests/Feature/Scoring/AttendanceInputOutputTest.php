@@ -831,7 +831,7 @@ class AttendanceInputOutputTest extends TestCase
         $list = Livewire::test(ListAttendances::class)
             ->call('processImport', ['file' => 'imports/attendances/kehadiran.xlsx']);
 
-        $notification = collect(session('filament.claimed_notifications') ?? session('filament.notifications'))->last();
+        $notification = $this->lastFilamentNotification();
         $this->assertSame('Data Kehadiran berhasil diimport. 1 data ditambahkan, 1 data dilewati.', $notification['title'] ?? null);
         $this->assertStringContainsString('EMP-BRAVO / BRAVO (1900-01): Periode &quot;1900-01&quot; terbaca sebagai 1900-01', $notification['body']);
         $this->assertSame('persistent', $notification['duration']);
