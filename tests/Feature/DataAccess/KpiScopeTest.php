@@ -21,6 +21,7 @@ use App\Models\Position;
 use App\Models\User;
 use App\Services\KpiCacheService;
 use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Select;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -624,10 +625,15 @@ class KpiScopeTest extends TestCase
 
         $component = Livewire::test(ChecklistKPI::class)
             ->assertSeeHtml('for="checklist-user"')
-            ->assertSee($this->ulsStaff->nama_lengkap)
-            ->assertSee($this->cooTeam->nama_lengkap)
-            ->assertDontSee($this->gmdStaff->nama_lengkap)
             ->assertSee('Tugas ojan');
+
+        // Searchable selects keep option labels out of the initial HTML in Filament 5.
+        $userOptions = collect($component->instance()->getSchema('filtersForm')->getFlatFields(withHidden: true))
+            ->first(fn ($field): bool => $field instanceof Select && $field->getName() === 'user_id')
+            ->getOptions();
+        $this->assertContains($this->ulsStaff->nama_lengkap, $userOptions);
+        $this->assertContains($this->cooTeam->nama_lengkap, $userOptions);
+        $this->assertNotContains($this->gmdStaff->nama_lengkap, $userOptions);
 
         $component->set('user_id', $this->ulsStaff->id)
             ->assertSee('Tugas uls_staff')

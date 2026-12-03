@@ -9,6 +9,7 @@ use App\Models\KpiDetail;
 use App\Models\KpiReminderLog;
 use App\Models\KpiReminderSetting;
 use App\Models\User;
+use App\Support\EmployeeReviewReminder;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Cache\Lock;
@@ -32,7 +33,7 @@ class SendKpiRemindersCommand extends Command
      *
      * @var string
      */
-    protected $description = 'Kirim pengingat pembuatan dan pengisian KPI ke Email & WhatsApp berdasarkan tenggat waktu.';
+    protected $description = 'Kirim pengingat pembuatan KPI, pengisian KPI, dan penilaian karyawan ke Email & WhatsApp berdasarkan tenggat waktu.';
 
     /**
      * Execute the console command.
@@ -100,18 +101,24 @@ class SendKpiRemindersCommand extends Command
 
             // Identify target users
             $targetUsers = $this->identifyTargetUsers($setting, $periodStart, $periodEnd);
-            $this->info('Ditemukan '.count($targetUsers).' user target yang belum menyelesaikan KPI.');
+            $this->info('Ditemukan '.count($targetUsers).' user target yang belum menyelesaikan '
+                .($setting->type === KpiReminderSetting::TYPE_PENILAIAN ? 'penilaian bawahan.' : 'KPI.'));
 
             foreach ($targetUsers as $user) {
                 $tenggatLabel = $deadlineDate->format('d M Y');
                 $appUrl = config('app.url', 'http://localhost');
-                $link = "{$appUrl}/admin/kpis";
+                $link = $appUrl.KpiReminderSetting::linkPath($setting->type);
+                $pendingSubordinates = $user->relationLoaded('pendingReviewSubordinates')
+                    ? $user->getRelation('pendingReviewSubordinates')
+                    : collect();
 
                 $placeholders = [
                     '{nama}' => $user->nama_lengkap,
                     '{tenggat}' => $tenggatLabel,
                     '{periode}' => $periodeLabel,
                     '{link}' => $link,
+                    '{bawahan}' => EmployeeReviewReminder::formatList($pendingSubordinates),
+                    '{jumlah}' => (string) $pendingSubordinates->count(),
                 ];
 
                 // 1. Send Email if enabled
@@ -173,9 +180,11 @@ class SendKpiRemindersCommand extends Command
             $daysDiff = (int) $today->diffInDays($currentMonthDeadline, false);
         }
 
-        // Determine target KPI period:
-        // For 'pengisian_kpi' with early-month deadline (<= 15), staff are completing the previous month's KPI
-        if ($setting->type === 'pengisian_kpi' && $deadlineDay <= 15) {
+        // Determine target period:
+        // For 'pengisian_kpi' and 'penilaian' with an early-month deadline (<= 15), the work concerns the
+        // previous month (staff complete last month's KPI, supervisors review last month's performance).
+        if (in_array($setting->type, [KpiReminderSetting::TYPE_PENGISIAN_KPI, KpiReminderSetting::TYPE_PENILAIAN], true)
+            && $deadlineDay <= 15) {
             $periodDate = $deadlineDate->copy()->subMonth();
         } else {
             $periodDate = $deadlineDate->copy();
@@ -195,7 +204,8 @@ class SendKpiRemindersCommand extends Command
     }
 
     /**
-     * Identify users who have not completed KPI creation or filling.
+     * Identify users who have not completed KPI creation, KPI filling, or employee reviews.
+     * For 'penilaian', each superior carries the 'pendingReviewSubordinates' relation.
      */
     protected function identifyTargetUsers(
         KpiReminderSetting $setting,
@@ -203,6 +213,20 @@ class SendKpiRemindersCommand extends Command
         Carbon $periodEnd,
     ): array {
         $targetUsers = [];
+
+        if ($setting->type === KpiReminderSetting::TYPE_PENILAIAN) {
+            // Target: Superiors who still have direct subordinates without an employee review this period.
+            $pendingBySupervisor = EmployeeReviewReminder::pendingSubordinatesBySupervisor($periodStart->format('Y-m'));
+
+            $superiors = User::whereIn('id', $pendingBySupervisor->keys()->all())->get();
+
+            foreach ($superiors as $superior) {
+                $superior->setRelation('pendingReviewSubordinates', $pendingBySupervisor->get((int) $superior->id));
+                $targetUsers[] = $superior;
+            }
+
+            return $targetUsers;
+        }
 
         if ($setting->type === 'pembuatan_kpi') {
             // Target: Superiors/Approvers who haven't created KPIs for their subordinates

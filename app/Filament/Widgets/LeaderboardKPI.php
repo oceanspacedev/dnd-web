@@ -303,6 +303,8 @@ class LeaderboardKPI extends Widget implements HasForms
 
         // Kunci cache tanpa cakupan viewer (dipakai bersama); batasi cakupan setelah dibaca.
         // Versi cache aturan ikut di kunci agar perubahan aturan/komponen langsung terlihat.
+        // Payload cache hanya skalar (user_id/area_id + skor): config cache serializable_classes=false,
+        // model Eloquent tidak bisa di-unserialize dari store non-array (pola LeaderboardScoreService).
         $rows = Cache::remember(
             "leaderboard:panel:{$period}:{$area}:{$division}:r".ScoringRuleService::cacheVersion(),
             $ttl,
@@ -317,10 +319,13 @@ class LeaderboardKPI extends Widget implements HasForms
 
             $rows = array_values(array_filter(
                 $rows,
-                static fn (array $row): bool => isset($allowedUsers[(int) $row['user']->id])
-                    || isset($allowedAreas[(int) $row['user']->area_id]),
+                static fn (array $row): bool => isset($allowedUsers[(int) $row['user_id']])
+                    || isset($allowedAreas[(int) $row['area_id']]),
             ));
         }
+
+        // Model user dimuat ulang setelah cache dibaca; baris user yang sudah dihapus dibuang.
+        $rows = resolve(LeaderboardScoreService::class)->hydrateUsers($rows);
 
         // Peringkat dihitung dari leaderboard dalam cakupan viewer (1..N) sebelum pencarian nama,
         // supaya hasil pencarian tetap menampilkan posisi asli karyawan, bukan dinomori ulang.
@@ -417,7 +422,8 @@ class LeaderboardKPI extends Widget implements HasForms
             $totalScore = max(0, $totalScore - $cutpointValue);
 
             $leaderboardData[] = [
-                'user' => $user,
+                'user_id' => (int) $user->id,
+                'area_id' => $user->area_id ? (int) $user->area_id : null,
                 'kpiScore' => $kpiScore,
                 'attendanceScore' => $attendanceScore,
                 'activityScore' => $activityScore,

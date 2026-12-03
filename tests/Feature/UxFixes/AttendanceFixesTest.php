@@ -824,7 +824,7 @@ class AttendanceFixesTest extends TestCase
         $this->assertSame('warning', $notification['status'] ?? null);
 
         // Tidak ada angka yang dikosongkan: tidak ada pemberitahuan.
-        session()->forget(['filament.notifications', 'filament.claimed_notifications']);
+        $this->forgetFilamentNotifications();
         Livewire::test(CreateAttendance::class)
             ->fillForm(['periode' => '2026-11'])
             ->fillForm(['periode' => '2026-10']);
@@ -1005,6 +1005,6 @@ class AttendanceFixesTest extends TestCase
      */
     private function lastNotification(): array
     {
-        return collect(session('filament.claimed_notifications') ?? session('filament.notifications'))->last() ?? [];
+        return $this->lastFilamentNotification();
     }
 }

@@ -67,7 +67,7 @@ class KpiReminderSettingResource extends Resource
      * Tidak ada policy untuk KpiReminderSetting; tanpa override ini Filament (mode non-strict)
      * mengizinkan create/edit/delete/bulk delete begitu halaman terbuka.
      */
-    public static function getAuthorizationResponse(string $action, ?Model $record = null): Response
+    public static function getAuthorizationResponse(string|\UnitEnum $action, ?Model $record = null): Response
     {
         return static::canManage()
             ? Response::allow()
@@ -91,6 +91,7 @@ class KpiReminderSettingResource extends Resource
                             ->options([
                                 'pembuatan_kpi' => 'Pembuatan KPI — Untuk Atasan yang belum membuat KPI tim',
                                 'pengisian_kpi' => 'Pengisian KPI — Untuk Karyawan yang belum mengisi aktual KPI',
+                                'penilaian' => 'Penilaian Karyawan — Untuk Atasan yang belum menilai bawahannya',
                             ])
                             ->required()
                             ->reactive()
@@ -146,7 +147,7 @@ class KpiReminderSettingResource extends Resource
                                 Textarea::make('email_body')
                                     ->label('Isi Pesan Email')
                                     ->rows(12)
-                                    ->helperText('Placeholder: {nama}, {tenggat}, {periode}, {link}'),
+                                    ->helperText('Placeholder: {nama}, {tenggat}, {periode}, {link}. Khusus Penilaian: {bawahan} (daftar bawahan yang belum dinilai), {jumlah}.'),
                             ])
                             ->collapsible()
                             ->columns(1),
@@ -159,7 +160,7 @@ class KpiReminderSettingResource extends Resource
                                 Textarea::make('whatsapp_template')
                                     ->label('Isi Pesan WhatsApp')
                                     ->rows(12)
-                                    ->helperText('Placeholder: {nama}, {tenggat}, {periode}, {link}'),
+                                    ->helperText('Placeholder: {nama}, {tenggat}, {periode}, {link}. Khusus Penilaian: {bawahan} (daftar bawahan yang belum dinilai), {jumlah}.'),
                             ])
                             ->collapsible()
                             ->columns(1),
@@ -182,9 +183,13 @@ class KpiReminderSettingResource extends Resource
                     ->weight('bold'),
                 TextColumn::make('type')
                     ->label('Tipe Pengingat')
-                    ->formatStateUsing(fn ($state) => $state === 'pembuatan_kpi' ? 'Pembuatan KPI (Atasan)' : 'Pengisian KPI (Karyawan)')
+                    ->formatStateUsing(fn ($state) => KpiReminderSetting::typeLabel($state))
                     ->badge()
-                    ->color(fn ($state) => $state === 'pembuatan_kpi' ? 'warning' : 'info'),
+                    ->color(fn ($state) => match ($state) {
+                        'pembuatan_kpi' => 'warning',
+                        'penilaian' => 'success',
+                        default => 'info',
+                    }),
                 TextColumn::make('deadline_day')
                     ->label('Batas Akhir')
                     ->formatStateUsing(fn ($state) => "Tgl {$state} / Bulan")

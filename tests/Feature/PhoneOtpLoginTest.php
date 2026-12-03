@@ -21,7 +21,6 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
-use Livewire\Mechanisms\ComponentRegistry;
 use Mockery;
 use RuntimeException;
 use Tests\TestCase;
@@ -97,7 +96,7 @@ class PhoneOtpLoginTest extends TestCase
         $this->assertContains('web', $route->middleware());
         $this->assertSame(
             PhoneLogin::class,
-            resolve(ComponentRegistry::class)->getClass('phone-login'),
+            app('livewire.finder')->resolveClassComponentClassName('phone-login'),
         );
     }
 
@@ -149,7 +148,7 @@ class PhoneOtpLoginTest extends TestCase
             ->assertSee('Kirim OTP WhatsApp')
             ->assertSeeHtml('fi-color-primary fi-bg-color-600');
 
-        // A Livewire update (/livewire/update) is a new request outside the panel routes: no current panel, nothing
+        // A Livewire update (/livewire-{hash}/update) is a new request outside the panel routes: no current panel, nothing
         // booted, Filament's default colour palette. Without the panel the OTP stage rendered "Verifikasi dan Masuk"
         // with the default palette's shades (bg 400 + dark text), which looked disabled on the purple theme.
         $this->simulateRequestWithoutPanel();

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Console\Commands\SendKpiRemindersCommand;
 use App\Http\Controllers\Api\V1\ReminderController;
 use App\Mail\KpiReminderMail;
+use App\Models\EmployeeReview;
 use App\Models\Kpi;
 use App\Models\KpiDetail;
 use App\Models\KpiReminderLog;
@@ -287,6 +288,100 @@ class KpiReminderCommandTest extends TestCase
         $this->assertSame(3, $resolved['daysDiff']);
     }
 
+    public function test_review_reminder_targets_supervisors_with_unreviewed_direct_subordinates(): void
+    {
+        $fullyReviewed = $this->createUser('Atasan Lengkap');
+        $reviewedSub = $this->createUser('Sudah Dinilai', $fullyReviewed->id);
+
+        $partial = $this->createUser('Atasan Sebagian');
+        $this->createUser('Zaki Belum Dinilai', $partial->id);
+        $reviewedOtherPeriod = $this->createUser('Andi Dinilai Bulan Lain', $partial->id);
+        $partialReviewed = $this->createUser('Budi Sudah Dinilai', $partial->id);
+        $deletedSub = $this->createUser('Bawahan Dihapus', $partial->id);
+        $deletedSub->delete();
+
+        $noSubordinates = $this->createUser('Tanpa Bawahan');
+
+        $this->createReview($reviewedSub, '2026-09');
+        $this->createReview($partialReviewed, '2026-09');
+        $this->createReview($reviewedOtherPeriod, '2026-08');
+
+        $setting = new KpiReminderSetting(['type' => 'penilaian']);
+        $method = new ReflectionMethod(SendKpiRemindersCommand::class, 'identifyTargetUsers');
+        $targets = $method->invoke(
+            resolve(SendKpiRemindersCommand::class),
+            $setting,
+            Date::parse('2026-09-01 00:00:00'),
+            Date::parse('2026-10-01 00:00:00'),
+        );
+
+        $this->assertSame([$partial->id], collect($targets)->pluck('id')->all());
+        $this->assertNotContains($noSubordinates->id, collect($targets)->pluck('id')->all());
+        $this->assertSame(
+            ['Andi Dinilai Bulan Lain', 'Zaki Belum Dinilai'],
+            $targets[0]->getRelation('pendingReviewSubordinates')->pluck('nama_lengkap')->all(),
+        );
+    }
+
+    public function test_review_reminder_email_lists_unreviewed_subordinates_and_links_to_reviews(): void
+    {
+        Mail::fake();
+        config()->set('app.url', 'https://dnd.test');
+
+        $supervisor = $this->createUser('Atasan Penilai', null, 'atasan@example.test');
+        $this->createUser('Citra', $supervisor->id);
+        $this->createUser('Dodi', $supervisor->id);
+
+        $setting = KpiReminderSetting::create([
+            'title' => 'Pengingat Penilaian',
+            'type' => 'penilaian',
+            'deadline_day' => 25,
+            'reminder_days_before' => [0],
+            'send_overdue_reminder' => false,
+            'send_email' => true,
+            'send_whatsapp' => false,
+            'email_subject' => 'Penilaian {periode}',
+            'email_body' => null,
+            'is_active' => true,
+        ]);
+
+        $this->artisan('kpi:send-reminders', ['--setting-id' => $setting->id])
+            ->assertSuccessful();
+
+        Mail::assertSent(KpiReminderMail::class, function (KpiReminderMail $mail): bool {
+            return $mail->hasTo('atasan@example.test')
+                && $mail->subjectText === 'Penilaian September 2026'
+                && str_contains($mail->bodyText, "1. Citra\n2. Dodi")
+                && str_contains($mail->bodyText, 'untuk 2 anggota tim')
+                && str_contains($mail->bodyText, 'https://dnd.test/admin/employee-reviews');
+        });
+        Mail::assertSent(KpiReminderMail::class, 1);
+    }
+
+    public function test_early_month_review_deadline_targets_previous_month(): void
+    {
+        $setting = new KpiReminderSetting([
+            'type' => 'penilaian',
+            'deadline_day' => 5,
+            'reminder_days_before' => [3],
+        ]);
+
+        $resolved = resolve(SendKpiRemindersCommand::class)
+            ->resolveDeadlineAndPeriod($setting, Date::parse('2026-10-02 00:00:00'));
+
+        $this->assertSame('2026-10-05', $resolved['deadlineDate']->toDateString());
+        $this->assertSame('2026-09', $resolved['periodStart']->format('Y-m'));
+        $this->assertSame('September 2026', $resolved['periodeLabel']);
+    }
+
+    private function createReview(User $user, string $periode): EmployeeReview
+    {
+        return EmployeeReview::create([
+            'user_id' => $user->id,
+            'periode' => $periode,
+        ]);
+    }
+
     private function targetIdsForPeriod(KpiReminderSetting $setting, $periodStart, $periodEnd): array
     {
         $method = new ReflectionMethod(SendKpiRemindersCommand::class, 'identifyTargetUsers');
@@ -393,6 +488,18 @@ class KpiReminderCommandTest extends TestCase
             $table->double('value_actual')->nullable();
             $table->double('value_result')->nullable();
             $table->boolean('is_extra_task')->default(false);
+            $table->timestamps();
+            $table->softDeletes();
+        });
+
+        Schema::create('employee_reviews', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('user_id');
+            $table->string('periode');
+            $table->tinyInteger('responsiveness')->default(0);
+            $table->tinyInteger('problem_solver')->default(0);
+            $table->tinyInteger('helpfulness')->default(0);
+            $table->tinyInteger('initiative')->default(0);
             $table->timestamps();
             $table->softDeletes();
         });
