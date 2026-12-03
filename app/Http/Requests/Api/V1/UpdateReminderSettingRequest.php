@@ -20,7 +20,7 @@ class UpdateReminderSettingRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'type' => ['sometimes', 'required', 'string', 'in:pembuatan_kpi,pengisian_kpi'],
+            'type' => ['sometimes', 'required', 'string', 'in:pembuatan_kpi,pengisian_kpi,penilaian'],
             'title' => ['sometimes', 'required', 'string', 'max:255'],
             'deadline_day' => ['sometimes', 'required', 'integer', 'min:1', 'max:31'],
             'reminder_days_before' => ['nullable', 'array'],

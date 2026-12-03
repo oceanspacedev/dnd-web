@@ -11,9 +11,41 @@ class KpiReminderSetting extends Model
 {
     use HasFactory, SoftDeletes;
 
+    public const TYPE_PEMBUATAN_KPI = 'pembuatan_kpi';
+
+    public const TYPE_PENGISIAN_KPI = 'pengisian_kpi';
+
+    public const TYPE_PENILAIAN = 'penilaian';
+
+    public const TYPES = [
+        self::TYPE_PEMBUATAN_KPI,
+        self::TYPE_PENGISIAN_KPI,
+        self::TYPE_PENILAIAN,
+    ];
+
     protected $guarded = [
         'id',
     ];
+
+    /**
+     * Label singkat tipe pengingat beserta targetnya.
+     */
+    public static function typeLabel(?string $type): string
+    {
+        return match ($type) {
+            self::TYPE_PEMBUATAN_KPI => 'Pembuatan KPI (Atasan)',
+            self::TYPE_PENILAIAN => 'Penilaian Karyawan (Atasan)',
+            default => 'Pengisian KPI (Karyawan)',
+        };
+    }
+
+    /**
+     * Halaman tujuan {link} untuk tipe pengingat.
+     */
+    public static function linkPath(?string $type): string
+    {
+        return $type === self::TYPE_PENILAIAN ? '/admin/employee-reviews' : '/admin/kpis';
+    }
 
     /** @return HasMany<KpiReminderLog, $this> */
     public function logs(): HasMany
@@ -23,6 +55,16 @@ class KpiReminderSetting extends Model
 
     public static function getDefaultEmailTemplate(string $type): string
     {
+        if ($type === self::TYPE_PENILAIAN) {
+            return "Halo {nama},\n\n"
+                ."Ini adalah pengingat bahwa Anda belum mengisi penilaian karyawan untuk {jumlah} anggota tim Anda periode {periode}:\n\n"
+                ."{bawahan}\n\n"
+                ."Batas akhir pengisian penilaian: tanggal {tenggat}.\n"
+                ."Mohon segera isi penilaian mereka melalui link berikut:\n"
+                ."{link}\n\n"
+                ."Terima kasih,\nDnD System";
+        }
+
         if ($type === 'pembuatan_kpi') {
             return "Halo {nama},\n\n"
                 ."Ini adalah pengingat bahwa Anda belum membuat/menugaskan KPI untuk anggota tim Anda periode {periode}.\n\n"
@@ -42,6 +84,15 @@ class KpiReminderSetting extends Model
 
     public static function getDefaultWhatsappTemplate(string $type): string
     {
+        if ($type === self::TYPE_PENILAIAN) {
+            return "*PENGINGAT PENILAIAN KARYAWAN*\n\n"
+                ."Halo *{nama}*,\n"
+                ."Batas akhir pengisian penilaian periode *{periode}* adalah tanggal *{tenggat}*.\n"
+                ."Masih ada *{jumlah}* anggota tim Anda yang belum dinilai:\n"
+                ."{bawahan}\n\n"
+                ."Silakan akses sistem DnD untuk mengisi penilaian:\n{link}";
+        }
+
         if ($type === 'pembuatan_kpi') {
             return "*PENGINGAT PEMBUATAN KPI*\n\n"
                 ."Halo *{nama}*,\n"

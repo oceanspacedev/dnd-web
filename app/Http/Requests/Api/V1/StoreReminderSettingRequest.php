@@ -20,7 +20,7 @@ class StoreReminderSettingRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'type' => ['required', 'string', 'in:pembuatan_kpi,pengisian_kpi'],
+            'type' => ['required', 'string', 'in:pembuatan_kpi,pengisian_kpi,penilaian'],
             'title' => ['required', 'string', 'max:255'],
             'deadline_day' => ['required', 'integer', 'min:1', 'max:31'],
             'reminder_days_before' => ['nullable', 'array'],
@@ -38,7 +38,7 @@ class StoreReminderSettingRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'type.required' => 'Tipe reminder (pembuatan_kpi / pengisian_kpi) wajib diisi.',
+            'type.required' => 'Tipe reminder (pembuatan_kpi / pengisian_kpi / penilaian) wajib diisi.',
             'title.required' => 'Judul aturan reminder wajib diisi.',
             'deadline_day.required' => 'Tanggal tenggat (1-31) wajib diisi.',
         ];

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Users;
 
+use App\Console\Commands\SendKpiRemindersCommand;
 use App\Filament\Resources\Users\Pages\CreateUser;
 use App\Filament\Resources\Users\Pages\EditUser;
 use App\Filament\Resources\Users\Pages\ListUsers;
@@ -18,6 +19,7 @@ use App\Policies\UserPolicy;
 use App\Services\ApprovalResolverService;
 use App\Services\ApprovalScopeService;
 use App\Services\DataAccessService;
+use App\Support\EmployeeReviewReminder;
 use App\Support\WhatsAppNumber;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
@@ -1728,6 +1730,7 @@ class UserResource extends Resource
                             ->options([
                                 'pengisian_kpi' => 'Pengisian KPI (Untuk Karyawan)',
                                 'pembuatan_kpi' => 'Pembuatan KPI (Untuk Atasan)',
+                                'penilaian' => 'Penilaian Karyawan (Untuk Atasan)',
                             ])
                             ->default('pengisian_kpi')
                             ->live()
@@ -1791,13 +1794,38 @@ class UserResource extends Resource
                         $deadlineDate = Date::today()->day(min($tenggatDay, Date::today()->daysInMonth));
                         $tenggatLabel = $deadlineDate->format('d M Y');
                         $periodeLabel = Date::now()->isoFormat('MMMM YYYY');
-                        $link = config('app.url', 'http://localhost').'/admin/kpis';
+                        $link = config('app.url', 'http://localhost').KpiReminderSetting::linkPath($type);
+                        $pendingSubordinates = collect();
+
+                        if ($type === KpiReminderSetting::TYPE_PENILAIAN) {
+                            // Periode penilaian mengikuti aturan otomatis (tenggat awal bulan = bulan lalu).
+                            $resolved = resolve(SendKpiRemindersCommand::class)
+                                ->resolveDeadlineAndPeriod($setting, Date::today());
+                            $tenggatLabel = $resolved['deadlineDate']->format('d M Y');
+                            $periodeLabel = $resolved['periodeLabel'];
+                            $pendingSubordinates = EmployeeReviewReminder::pendingSubordinatesOf(
+                                $record,
+                                $resolved['periodStart']->format('Y-m'),
+                            );
+
+                            if ($pendingSubordinates->isEmpty()) {
+                                Notification::make()
+                                    ->title('Pengingat Tidak Dikirim')
+                                    ->body("{$record->nama_lengkap} tidak punya bawahan yang belum dinilai untuk periode {$periodeLabel}.")
+                                    ->warning()
+                                    ->send();
+
+                                return;
+                            }
+                        }
 
                         $placeholders = [
                             '{nama}' => $record->nama_lengkap,
                             '{tenggat}' => $tenggatLabel,
                             '{periode}' => $periodeLabel,
                             '{link}' => $link,
+                            '{bawahan}' => EmployeeReviewReminder::formatList($pendingSubordinates),
+                            '{jumlah}' => (string) $pendingSubordinates->count(),
                         ];
 
                         $sentChannels = [];
@@ -2026,7 +2054,11 @@ class UserResource extends Resource
             return $setting;
         }
 
-        $typeLabel = $type === 'pembuatan_kpi' ? 'Pembuatan KPI' : 'Pengisian KPI';
+        $typeLabel = match ($type) {
+            KpiReminderSetting::TYPE_PEMBUATAN_KPI => 'Pembuatan KPI',
+            KpiReminderSetting::TYPE_PENILAIAN => 'Penilaian Karyawan',
+            default => 'Pengisian KPI',
+        };
 
         Notification::make()
             ->title('Aturan Pengingat Tidak Valid')
