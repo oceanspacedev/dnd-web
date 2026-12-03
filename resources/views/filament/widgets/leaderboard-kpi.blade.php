@@ -34,7 +34,7 @@
                     </x-filament::button>
                 </div>
 
-                {{-- Filter bulan/area/divisi: Filament schema (Select searchable), lihat LeaderboardKPI::filtersForm(). --}}
+                {{-- Filter bulan/area/divisi/nama: Filament schema (Select searchable), lihat LeaderboardKPI::filtersForm(). --}}
                 <div class="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-white/10 dark:bg-white/5">
                     {{ $this->filtersForm }}
                 </div>
@@ -133,13 +133,23 @@
                 </div>
             </x-filament::modal>
 
+            @if (empty($leaderboardData))
+                <div class="rounded-lg border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">
+                    @if (filled($this->normalizedSearch()))
+                        Tidak ada karyawan dengan nama "{{ trim($this->search) }}" pada filter ini.
+                    @else
+                        Belum ada data leaderboard untuk filter ini.
+                    @endif
+                </div>
+            @else
+
             <!-- Mobile Card Layout (visible only on small screens) -->
             <div class="block sm:hidden space-y-4">
                 @foreach($leaderboardData as $index => $data)
                     <div class="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 shadow-sm dark:shadow-gray-900/20 overflow-hidden hover:bg-primary-50 dark:hover:bg-primary-900/30 transition-colors">
                         <div class="flex items-center p-4 bg-gray-50 dark:bg-gray-800/80 border-b border-gray-200 dark:border-gray-700">
                             <div class="flex-shrink-0 w-10 h-10 rounded-full bg-primary-100 dark:bg-primary-900/50 text-primary-700 dark:text-primary-300 flex items-center justify-center text-lg font-bold">
-                                {{ $index + 1 }}
+                                {{ $data['rank'] }}
                             </div>
                             <div class="ml-4">
                                 <h3 class="font-medium text-gray-900 dark:text-gray-200">{{ $data['user']->nama_lengkap }}</h3>
@@ -192,7 +202,7 @@
                                 <tr class="{{ $index % 2 ? 'bg-gray-50 dark:bg-white/5' : 'bg-white dark:bg-gray-800' }} hover:bg-primary-50 dark:hover:bg-primary-900/30 transition-colors">
                                     <td class="px-4 py-3">
                                         <div class="w-8 h-8 rounded-full bg-primary-100 dark:bg-primary-900/50 text-primary-700 dark:text-primary-300 flex items-center justify-center font-medium">
-                                            {{ $index + 1 }}
+                                            {{ $data['rank'] }}
                                         </div>
                                     </td>
                                     <td class="px-4 py-3 font-medium text-gray-900 dark:text-gray-200">{{ $data['user']->nama_lengkap }}</td>
@@ -215,6 +225,7 @@
                     </table>
                 </div>
             </div>
+            @endif
         </div>
     </x-filament::section>
 </x-filament-widgets::widget>
