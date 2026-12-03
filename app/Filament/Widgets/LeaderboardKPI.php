@@ -43,6 +43,9 @@ class LeaderboardKPI extends Widget implements HasForms
 
     public $division;
 
+    /** Pencarian nama karyawan; hanya menyaring tampilan, peringkat tetap dari leaderboard lengkap. */
+    public $search;
+
     /** @var list<int>|null */
     protected ?array $selectableAreaIdsMemo = null;
 
@@ -63,11 +66,12 @@ class LeaderboardKPI extends Widget implements HasForms
         $this->month = $month ?? now()->format('Y-m');
         $this->area = '';
         $this->division = '';
+        $this->search = '';
     }
 
     /**
-     * Filter leaderboard (bulan, area, divisi) sebagai Filament schema tanpa statePath: state langsung
-     * ke properti Livewire month/area/division, jadi enforceFilterScope() dan updatedArea() tetap berjalan.
+     * Filter leaderboard (bulan, area, divisi, nama) sebagai Filament schema tanpa statePath: state langsung
+     * ke properti Livewire month/area/division/search, jadi enforceFilterScope() dan updatedArea() tetap berjalan.
      * Select searchable + preload supaya daftar panjang bisa dicari; opsi divisi mengikuti area terpilih.
      */
     public function filtersForm(Schema $schema): Schema
@@ -96,8 +100,17 @@ class LeaderboardKPI extends Widget implements HasForms
                     ->searchable()
                     ->preload()
                     ->live(),
+                TextInput::make('search')
+                    ->id('leaderboard-search')
+                    ->label('Cari Nama')
+                    ->placeholder('Ketik nama karyawan')
+                    ->prefixIcon('heroicon-m-magnifying-glass')
+                    ->type('search')
+                    ->maxLength(100)
+                    ->autocomplete(false)
+                    ->live(debounce: 500),
             ])
-            ->columns(['default' => 1, 'sm' => 3]);
+            ->columns(['default' => 1, 'sm' => 2, 'lg' => 4]);
     }
 
     protected function getAreas()
@@ -298,19 +311,47 @@ class LeaderboardKPI extends Widget implements HasForms
 
         $scope = $this->viewerScope();
 
-        if ($scope === null) {
+        if ($scope !== null) {
+            $allowedAreas = array_flip($scope['area_ids']);
+            $allowedUsers = array_flip($scope['user_ids']);
+
+            $rows = array_values(array_filter(
+                $rows,
+                static fn (array $row): bool => isset($allowedUsers[(int) $row['user']->id])
+                    || isset($allowedAreas[(int) $row['user']->area_id]),
+            ));
+        }
+
+        // Peringkat dihitung dari leaderboard dalam cakupan viewer (1..N) sebelum pencarian nama,
+        // supaya hasil pencarian tetap menampilkan posisi asli karyawan, bukan dinomori ulang.
+        foreach ($rows as $index => $row) {
+            $rows[$index]['rank'] = $index + 1;
+        }
+
+        $search = $this->normalizedSearch();
+
+        if ($search === '') {
             return $rows;
         }
 
-        $allowedAreas = array_flip($scope['area_ids']);
-        $allowedUsers = array_flip($scope['user_ids']);
-
-        // Peringkat di blade = urutan array, jadi array_values() sekaligus menomori ulang 1..N.
         return array_values(array_filter(
             $rows,
-            static fn (array $row): bool => isset($allowedUsers[(int) $row['user']->id])
-                || isset($allowedAreas[(int) $row['user']->area_id]),
+            static fn (array $row): bool => str_contains(mb_strtolower((string) $row['user']->nama_lengkap), $search),
         ));
+    }
+
+    /**
+     * Kata kunci pencarian nama (huruf kecil, spasi dirapikan); nilai bukan string dari klien => ''.
+     */
+    protected function normalizedSearch(): string
+    {
+        if (! is_string($this->search)) {
+            return '';
+        }
+
+        $search = preg_replace('/\s+/u', ' ', trim($this->search)) ?? '';
+
+        return mb_strtolower(mb_substr($search, 0, 100));
     }
 
     /**
