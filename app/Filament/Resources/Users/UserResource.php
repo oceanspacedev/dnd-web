@@ -56,6 +56,7 @@ use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
+use STS\FilamentImpersonate\Actions\Impersonate;
 
 /**
  * Menu Karyawan: karyawan di badan usaha (users.area_id) yang menjadi cakupan akses data admin.
@@ -113,6 +114,14 @@ class UserResource extends Resource
     /**
      * Tab Arsip (karyawan yang dihapus) tersedia di menu Karyawan.
      */
+    /**
+     * Aksi "Masuk sebagai" hanya ada di menu Karyawan; Tim Saya mewarisi tabel dan halaman edit tanpa aksi ini.
+     */
+    public static function canImpersonateUsers(): bool
+    {
+        return true;
+    }
+
     public static function canViewArchived(): bool
     {
         return true;
@@ -1892,6 +1901,14 @@ class UserResource extends Resource
                             $skippedChannels,
                         );
                     }),
+                Impersonate::make()
+                    ->requiresConfirmation()
+                    ->modalHeading(fn (User $record): string => __('filament-impersonate::action.modal_heading', ['name' => filament()->getUserName($record)]))
+                    ->modalDescription(__('filament-impersonate::action.modal_description'))
+                    ->modalSubmitActionLabel(__('filament-impersonate::action.modal_submit'))
+                    ->redirectTo(fn (): string => filament()->getUrl())
+                    ->backTo(fn (): string => UserResource::getUrl('index'))
+                    ->hidden(fn (): bool => ! static::canImpersonateUsers()),
                 EditAction::make(),
                 DeleteAction::make(),
                 RestoreAction::make(),

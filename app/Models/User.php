@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Services\DataAccessService;
 use App\Support\WhatsAppNumber;
 use Database\Factories\UserFactory;
+use Filament\Facades\Filament;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Models\Contracts\HasName;
 use Filament\Panel;
@@ -192,6 +193,32 @@ class User extends Authenticatable implements FilamentUser, HasName
     public function canAccessPanel(Panel $panel): bool
     {
         return true;
+    }
+
+    /**
+     * Masuk sebagai akun lain (Filament Impersonate): hanya admin dengan akses seluruh badan usaha.
+     */
+    public function canImpersonate(): bool
+    {
+        return DataAccessService::hasGlobalAccess($this);
+    }
+
+    /**
+     * Boleh dimasuki oleh akun yang sedang login: bukan akun ADMIN (termasuk admin area), bisa masuk panel,
+     * dan jangkauan datanya berada di dalam jangkauan akun yang sedang login. Tabel Karyawan memanggilnya per baris.
+     */
+    public function canBeImpersonated(): bool
+    {
+        return once(function (): bool {
+            $impersonator = Filament::auth()->user();
+
+            if (! $impersonator instanceof self || DataAccessService::isAdmin($this)) {
+                return false;
+            }
+
+            return $this->canAccessPanel(Filament::getCurrentOrDefaultPanel())
+                && DataAccessService::coversReachOf($impersonator, $this);
+        });
     }
 
     /**

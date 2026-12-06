@@ -48,6 +48,11 @@ class TeamMemberResource extends UserResource
         return false;
     }
 
+    public static function canImpersonateUsers(): bool
+    {
+        return false;
+    }
+
     /**
      * Seperti atasan lain, anggota tim boleh ditempatkan di badan usaha mana pun.
      * Batasannya ada di ensureAreaInScope (sisi server).

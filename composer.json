@@ -20,7 +20,8 @@
         "livewire/livewire": "^4.0",
         "maatwebsite/excel": "^4.0",
         "opcodesio/log-viewer": "^3.21",
-        "phpoffice/phpspreadsheet": "^5.8.1"
+        "phpoffice/phpspreadsheet": "^5.8.1",
+        "stechstudio/filament-impersonate": "^5.6"
     },
     "require-dev": {
         "barryvdh/laravel-debugbar": "^4.0",

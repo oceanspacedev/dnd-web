@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\User;
+use App\Policies\AttendancePolicy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
@@ -258,6 +259,33 @@ class DataAccessService
             ->whereIn('id', $outsideActorTeam)
             ->where(fn (QueryBuilder $area) => $area->whereNull('area_id')->orWhereNotIn('area_id', $allowedAreaIds))
             ->exists();
+    }
+
+    /**
+     * Jangkauan data akun target seluruhnya berada di dalam jangkauan actor, jadi actor boleh masuk sebagai target:
+     * target terlihat oleh actor, badan usaha yang boleh diakses target juga boleh diakses actor, dan tim approval
+     * target terlihat oleh actor (coversTeamOf). Actor yang jangkauannya terbatas tidak pernah mencakup target yang
+     * menjangkau seluruh badan usaha (super admin, user khusus kehadiran); "target terlihat" saja tidak cukup.
+     */
+    public static function coversReachOf(?User $actor, User $target): bool
+    {
+        if (self::hasGlobalAccess($actor)) {
+            return true;
+        }
+
+        if (! $actor instanceof User || AttendancePolicy::canManageAllAttendance($target)) {
+            return false;
+        }
+
+        if (! self::canSeeUser($actor, $target, includeSelf: false)) {
+            return false;
+        }
+
+        if (array_diff((array) self::allowedAreaIds($target), (array) self::allowedAreaIds($actor)) !== []) {
+            return false;
+        }
+
+        return self::coversTeamOf($actor, $target);
     }
 
     /**

@@ -18,14 +18,20 @@ use App\Services\ApprovalResolverService;
 use App\Services\ApprovalScopeService;
 use App\Services\DataAccessService;
 use App\Services\ScoringRuleService;
+use App\Support\AuditedImpersonateManager;
 use App\Support\ObservabilityAccess;
 use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Livewire\Livewire;
+use STS\FilamentImpersonate\Events\EnterImpersonation;
+use STS\FilamentImpersonate\Events\LeaveImpersonation;
+use STS\FilamentImpersonate\ImpersonateManager;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -39,6 +45,9 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(ApprovalScopeService::class);
         $this->app->scoped(DataAccessService::class);
         $this->app->scoped(ScoringRuleService::class);
+
+        // Logs the end of an impersonation that the package ends silently (logout, new login).
+        $this->app->scoped(ImpersonateManager::class, AuditedImpersonateManager::class);
     }
 
     /**
@@ -49,6 +58,7 @@ class AppServiceProvider extends ServiceProvider
         Livewire::component('phone-login', PhoneLogin::class);
         Livewire::component('email-login', EmailLogin::class);
         ObservabilityAccess::register();
+        $this->logImpersonation();
 
         // Register observers for cache management
         KpiDescription::observe(KpiDescriptionObserver::class);
@@ -83,5 +93,24 @@ class AppServiceProvider extends ServiceProvider
             'filament-panels',
             resource_path('views/vendor/filament-panels'),
         );
+    }
+
+    protected function logImpersonation(): void
+    {
+        Event::listen(EnterImpersonation::class, function (EnterImpersonation $event): void {
+            Log::info('Impersonation started.', [
+                'impersonator_id' => $event->impersonator->getAuthIdentifier(),
+                'impersonated_id' => $event->impersonated->getAuthIdentifier(),
+                'ip' => request()->ip(),
+            ]);
+        });
+
+        Event::listen(LeaveImpersonation::class, function (LeaveImpersonation $event): void {
+            Log::info('Impersonation ended.', [
+                'impersonator_id' => $event->impersonator->getAuthIdentifier(),
+                'impersonated_id' => $event->impersonated?->getAuthIdentifier(),
+                'ip' => request()->ip(),
+            ]);
+        });
     }
 }
