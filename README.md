@@ -508,7 +508,7 @@ Queue default adalah `redis`. Jalankan Horizon saat fitur yang mengantrekan job 
 php artisan horizon
 ```
 
-Sebagai alternatif, `composer run dev` menjalankan server Laravel, Horizon, log viewer, dan Vite bersama-sama.
+Sebagai alternatif, `composer run dev` menjalankan server Laravel, Horizon, Pail (log di terminal), dan Vite bersama-sama.
 
 ## API dan dokumentasi
 
