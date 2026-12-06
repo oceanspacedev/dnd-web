@@ -300,8 +300,8 @@ class FilamentQueryCountTest extends TestCase
         }
 
         // Admin per badan usaha tetap melihat dan mengubah data pemilik yang dihapus, tanpa query per baris.
-        $kpi = Kpi::query()->with(['user.role', 'trashedUser.role'])->where('user_id', $gone->id)->firstOrFail();
-        $scoped = User::query()->with('role')->findOrFail($this->actors['scoped']->id);
+        $kpi = Kpi::query()->with(DataAccessService::adminRelations('user', 'trashedUser'))->where('user_id', $gone->id)->firstOrFail();
+        $scoped = User::query()->with(DataAccessService::adminRelations())->findOrFail($this->actors['scoped']->id);
         $this->resetAccessMemos();
         // Cakupan badan usaha aktor dibaca sekali per request, bukan per baris.
         $this->assertSame([$this->uls->id], DataAccessService::allowedAreaIds($scoped));

@@ -83,8 +83,8 @@ class RolePolicy
     }
 
     /**
-     * Sampai fase 5.3 sumbernya DataAccessService, sama seperti policy lain; role `super_admin` adalah
-     * proyeksi dari aturan yang sama (lihat AccessRoleService), jadi keduanya menunjuk orang yang sama.
+     * Sumbernya DataAccessService, sama seperti policy lain, jadi mengikuti config('access.driver'). Role
+     * `super_admin` adalah proyeksi dari aturan lama (lihat AccessRoleService): kedua mode menunjuk orang yang sama.
      */
     private function canManage(User $user): bool
     {

@@ -103,7 +103,7 @@ Sejak Filament Shield + `spatie/laravel-permission` dipasang ada dua hal yang sa
 | Di model `User` | `role()` (tunggal), `role_id` | `roles()` (jamak, trait `HasRoles`) |
 | Policy | `JobLevelPolicy` | `RolePolicy`, hanya super admin |
 
-**Yang memutuskan akses masih `DataAccessService`** (Jabatan `ADMIN` + `users.data_access`) dan policy di `app/Policies`. Peran belum dibaca oleh kode mana pun: mencentang permission di halaman Peran, atau memasang peran ke akun dengan tangan, **tidak mengubah siapa boleh apa**. Halaman Peran menampilkan daftar resource dan halaman panel supaya siap dipakai di tahap berikutnya.
+**Yang memutuskan akses tetap `DataAccessService`** dan policy di `app/Policies`. "Data mana" (badan usaha, tim) selalu dihitung di sana; "siapa ADMIN / super admin" dibaca menurut `ACCESS_DRIVER` (lihat [Beralih ke role spatie](#beralih-ke-role-spatie-access_driver)): bawaan `legacy` membaca Jabatan `ADMIN` + `users.data_access`, dan saat itu Peran tidak dibaca kode mana pun. Mencentang permission di halaman Peran **tidak mengubah siapa boleh apa** di kedua mode. Halaman Peran menampilkan daftar resource dan halaman panel supaya siap dipakai di tahap berikutnya.
 
 Dua peran dikelola otomatis sebagai proyeksi dari aturan lama ([`app/Services/AccessRoleService.php`](app/Services/AccessRoleService.php)):
 
@@ -121,9 +121,34 @@ Dua peran dikelola otomatis sebagai proyeksi dari aturan lama ([`app/Services/Ac
   php artisan access:sync-roles             # menyamakan; aman diulang
   ```
 
-- Jangan memberi atau mencabut dua peran itu dengan tangan, dan jangan mengganti namanya: sinkronisasi berikutnya mengembalikannya. Keduanya tidak bisa dihapus dari halaman Peran, dan hapus massal peran dimatikan. Peran lain yang dibuat di halaman Peran tidak disentuh.
+- Proyeksi adalah satu-satunya penulis dua peran itu, di kedua mode. Jangan memberi atau mencabutnya dengan tangan: `assignRole`/`removeRole`/`syncRoles` langsung disamakan lagi, dan baris yang ditulis langsung ke pivot hilang pada proyeksi berikutnya atas akun itu atau pada `access:sync-roles`. Nama dan guard keduanya tidak bisa diubah, keduanya tidak bisa dihapus dari halaman Peran, dan hapus massal peran dimatikan. Halaman Peran dan form Karyawan tidak punya pilihan untuk memasang peran ke akun. Peran lain yang dibuat di halaman Peran tidak disentuh dan tidak memberi akses ADMIN.
+- Super admin terakhir dijaga dengan pesan yang sama ("Minimal harus ada satu admin dengan akses seluruh area."): tidak bisa melepas Jabatan ADMIN-nya (form Karyawan, API, import Excel), tidak bisa dihapus/dinonaktifkan (aksi hapus, hapus massal, API), dan Jabatan `ADMIN` tidak bisa diganti nama atau dihapus selama tidak ada super admin lain di luar Jabatan itu.
 - **Jangan pernah menjalankan `php artisan shield:setup` atau `shield:install`.** `shield:setup` menganggap Shield sudah terpasang karena tabel `roles` ada lalu menawarkan pasang ulang, dan pasang ulang men-drop tabel permission. Keduanya, juga `shield:generate`, `shield:publish`, `shield:seeder`, dan `shield:super-admin`, ditolak lewat `FilamentShield::prohibitDestructiveCommands()` di `AppServiceProvider`. Config dan migrasi Shield/spatie diterbitkan lewat `vendor:publish --tag` dan sudah ada di repository.
 - `config/permission.php` `register_permission_check_method` sengaja `false` dan `filament-shield.super_admin.define_via_gate` `false`: tidak ada `Gate::before` dari spatie maupun Shield. Key cache permission memuat `APP_ENV` (`PERMISSION_CACHE_KEY` untuk menimpanya) supaya staging dan production tidak berbagi cache.
+
+#### Beralih ke role spatie (`ACCESS_DRIVER`)
+
+`config/access.php` `driver` (env `ACCESS_DRIVER`) menentukan dari mana `DataAccessService` membaca "akun ini ADMIN / super admin":
+
+| Nilai | Sumber |
+|---|---|
+| `legacy` (bawaan) | Jabatan `ADMIN` + `users.data_access` |
+| `spatie` | peran `super_admin` (seluruh badan usaha) dan `Admin Badan Usaha` (badan usaha di `user_area_access`) |
+
+Karena kedua peran itu hanya proyeksi dari aturan `legacy`, kedua mode memberi jawaban yang sama selama paritasnya 0, dan flag bisa dibalik kapan saja tanpa migrasi. Cara memberi hak tidak berubah di kedua mode: ubah Jabatan dan akses data di form Karyawan.
+
+Beralih (per environment, production paling akhir):
+
+```bash
+php artisan access:sync-roles --dry-run   # harus "Paritas: 0 selisih"; bila tidak, jalankan tanpa --dry-run lalu ulangi
+# .env: ACCESS_DRIVER=spatie
+php artisan optimize                      # memuat ulang config yang di-cache
+php artisan horizon:terminate             # worker membaca config saat start
+```
+
+Kembali: set `ACCESS_DRIVER=legacy` (atau hapus barisnya), lalu `php artisan optimize` dan `php artisan horizon:terminate`. Tidak ada data yang perlu dikembalikan.
+
+Selama `spatie` aktif, penulisan `users.role_id`/`users.data_access` atau nama Jabatan yang melewati event Eloquent (query builder, SQL langsung) baru berlaku setelah `php artisan access:sync-roles`; jalankan perintah itu setelah perbaikan data manual. Semua jalur tulis aplikasi (form Karyawan, API, import Excel/JSON, seeder) sudah lewat event atau memanggil proyeksi. Kode baru memakai `DataAccessService::isAdmin()`/`hasGlobalAccess()` untuk satu akun, `DataAccessService::scopeAdminAccounts()`/`scopeGlobalAdmins()` untuk query, dan `DataAccessService::adminRelations()` untuk eager load; jangan membandingkan nama Jabatan dengan `ADMIN` secara langsung.
 
 ### Model hierarchy
 

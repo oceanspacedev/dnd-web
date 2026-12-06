@@ -7,7 +7,8 @@ use App\Models\User;
 use App\Services\AccessRoleService;
 
 /**
- * Menjaga role spatie (`super_admin`, `Admin Badan Usaha`) tetap sama dengan aturan lama sampai fase 5.3.
+ * Menjaga role spatie (`super_admin`, `Admin Badan Usaha`) tetap sama dengan aturan lama (Jabatan ADMIN +
+ * data_access), di kedua nilai config('access.driver'). Bersama AccessRoleService, satu-satunya penulis dua role itu.
  *
  * Penulisan yang melewati event Eloquent (query builder, insert massal, saveQuietly, SQL langsung) tidak
  * tertangkap di sini; `php artisan access:sync-roles` menyamakannya kembali.

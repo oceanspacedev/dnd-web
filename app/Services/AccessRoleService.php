@@ -11,18 +11,18 @@ use Spatie\Permission\Models\Role;
 /**
  * Proyeksi aturan akses lama ke role spatie (fase 5.2).
  *
- * Sumber kebenaran masih DataAccessService (Jabatan ADMIN + users.data_access). Service ini hanya
- * menyalin hasilnya ke dua role spatie supaya fase 5.3 bisa beralih tanpa mengubah siapa boleh apa:
+ * Sumber kebenaran tetap Jabatan ADMIN + users.data_access. Service ini satu-satunya penulis dua role
+ * spatie berikut, di kedua nilai config('access.driver'):
  *
- * - `super_admin`        : DataAccessService::hasGlobalAccess($user).
- * - `Admin Badan Usaha`  : DataAccessService::isAdmin($user) tetapi tidak global.
+ * - `super_admin`        : Jabatan ADMIN dengan akses seluruh badan usaha.
+ * - `Admin Badan Usaha`  : Jabatan ADMIN dengan data_access 'selected'.
  * - tanpa keduanya       : selain itu.
  *
  * Perhitungannya sengaja di PHP, bukan SQL: collation `_ci` menyamakan 'admin' dan 'ADMIN ', sedangkan
- * User::isAdmin() membandingkan nama Jabatan secara persis.
+ * User::hasAdminJobLevel() membandingkan nama Jabatan secara persis.
  *
- * Belum ada kode yang membaca role ini untuk memutuskan akses. Role lain yang dibuat lewat halaman Peran
- * tidak disentuh.
+ * DataAccessService membaca dua role ini hanya bila access.driver = 'spatie' (fase 5.3); di mode 'legacy'
+ * tidak ada kode yang membacanya. Role lain yang dibuat lewat halaman Peran tidak disentuh.
  */
 class AccessRoleService
 {
@@ -39,15 +39,16 @@ class AccessRoleService
     private bool $tablesExist = false;
 
     /**
-     * Role yang seharusnya dimiliki user menurut aturan lama.
+     * Role yang seharusnya dimiliki user menurut aturan lama (Jabatan ADMIN + data_access). Sengaja tidak
+     * memanggil predikat DataAccessService: di mode 'spatie' predikat itu membaca hasil proyeksi ini.
      */
     public static function expectedRole(User $user): ?string
     {
-        if (DataAccessService::hasGlobalAccess($user)) {
-            return self::SUPER_ADMIN;
+        if (! $user->hasAdminJobLevel()) {
+            return null;
         }
 
-        return DataAccessService::isAdmin($user) ? self::AREA_ADMIN : null;
+        return $user->data_access === User::DATA_ACCESS_SELECTED ? self::AREA_ADMIN : self::SUPER_ADMIN;
     }
 
     public static function isManagedRole(string $name): bool

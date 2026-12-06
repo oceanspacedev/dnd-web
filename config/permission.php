@@ -141,7 +141,8 @@ return [
      *
      * To enable, set to true, and then create listeners to watch these events.
      */
-    'events_enabled' => false,
+    // true: App\Providers\AppServiceProvider menyamakan lagi dua role proyeksi setelah assignRole/removeRole.
+    'events_enabled' => true,
 
     /*
      * Teams Feature.

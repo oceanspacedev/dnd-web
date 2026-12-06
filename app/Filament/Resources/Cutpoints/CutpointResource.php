@@ -79,7 +79,7 @@ class CutpointResource extends Resource
             DataAccessService::scopeOwnedRecords($query, $user, $query->qualifyColumn('id'));
 
             return $writable
-                ? $query->whereDoesntHave('role', fn (Builder $role) => $role->where('name', User::ROLE_ADMIN))
+                ? DataAccessService::scopeAdminAccounts($query, exclude: true)
                 : $query;
         }
 
@@ -291,7 +291,7 @@ class CutpointResource extends Resource
         // dicek per baris dari badan usaha & role pemilik: muat sekaligus agar tidak ada query per baris.
         if (DataAccessService::isAreaScopedAdmin($user)) {
             return DataAccessService::scopeOwnedRecords($query, $user, $query->qualifyColumn('user_id'))
-                ->with('user.role');
+                ->with(DataAccessService::adminRelations('user'));
         }
 
         if ($user?->can('create', Cutpoint::class)) {

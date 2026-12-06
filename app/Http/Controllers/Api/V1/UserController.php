@@ -55,7 +55,8 @@ class UserController extends Controller
             ], 422);
         }
 
-        $query = User::with(['role', 'area', 'divisi', 'position', 'approval']);
+        // adminRelations: UserResource mengecek akun ADMIN per baris (role spatie di mode 'spatie').
+        $query = User::with([...DataAccessService::adminRelations(), 'area', 'divisi', 'position', 'approval']);
         $actor = $request->user();
         $scope = $request->query('scope');
 
@@ -389,7 +390,8 @@ class UserController extends Controller
         }
 
         return $query->where(function (Builder $visible) use ($actorId, $includeSelf): void {
-            $visible->whereHas('role', fn (Builder $roleQuery) => $roleQuery->where('name', '!=', User::ROLE_ADMIN));
+            // Bukan akun ADMIN, dan Jabatannya masih ada (sama dengan whereHas role != ADMIN sebelumnya).
+            DataAccessService::scopeAdminAccounts($visible, exclude: true)->whereHas('role');
 
             if ($includeSelf) {
                 $visible->orWhere('users.id', $actorId);

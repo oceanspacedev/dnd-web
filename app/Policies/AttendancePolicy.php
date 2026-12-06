@@ -106,9 +106,7 @@ class AttendancePolicy
             return $userIds;
         }
 
-        $adminIds = User::withTrashed()
-            ->whereIn('id', $userIds)
-            ->whereHas('role', fn (Builder $role) => $role->where('name', User::ROLE_ADMIN))
+        $adminIds = DataAccessService::scopeAdminAccounts(User::withTrashed()->whereIn('id', $userIds))
             ->pluck('id')
             ->map(static fn ($id): int => (int) $id)
             ->all();
@@ -128,7 +126,7 @@ class AttendancePolicy
 
         if (! self::canManageAllAttendance($actor) && DataAccessService::isAreaScopedAdmin($actor)) {
             // Akun ADMIN (termasuk dirinya sendiri) hanya dikelola super admin.
-            $usersQuery->whereDoesntHave('role', fn (Builder $role) => $role->where('name', User::ROLE_ADMIN));
+            DataAccessService::scopeAdminAccounts($usersQuery, exclude: true);
         }
 
         return $usersQuery;

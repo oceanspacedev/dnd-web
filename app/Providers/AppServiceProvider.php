@@ -34,7 +34,10 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use Spatie\Permission\Events\RoleAttachedEvent;
+use Spatie\Permission\Events\RoleDetachedEvent;
 use Spatie\Permission\Models\Role;
 use STS\FilamentImpersonate\Events\EnterImpersonation;
 use STS\FilamentImpersonate\Events\LeaveImpersonation;
@@ -119,6 +122,26 @@ class AppServiceProvider extends ServiceProvider
 
         User::observe(AccessRoleObserver::class);
         JobLevel::observe(AccessRoleObserver::class);
+
+        // Proyeksi adalah satu-satunya penulis dua role itu: pemberian/pencabutan lewat API spatie
+        // (assignRole, removeRole, syncRoles) langsung disamakan lagi dengan aturan Jabatan + data_access.
+        Event::listen(
+            [RoleAttachedEvent::class, RoleDetachedEvent::class],
+            function (RoleAttachedEvent|RoleDetachedEvent $event): void {
+                if ($event->model instanceof User) {
+                    app(AccessRoleService::class)->project($event->model);
+                }
+            },
+        );
+
+        // Mode 'spatie' mengenali dua role itu dari nama dan guard-nya: menggantinya mencabut akses semua pemegangnya.
+        Role::updating(function (Role $role): void {
+            if ($role->isDirty(['name', 'guard_name']) && AccessRoleService::isManagedRole((string) $role->getOriginal('name'))) {
+                throw ValidationException::withMessages([
+                    'data.name' => 'Peran ini dikelola otomatis; nama dan guard-nya tidak dapat diubah.',
+                ]);
+            }
+        });
     }
 
     protected function logImpersonation(): void

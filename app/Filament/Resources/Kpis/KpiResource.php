@@ -1082,7 +1082,7 @@ class KpiResource extends Resource
         // user.role (dan trashedUser.role untuk pemilik yang sudah dihapus) dimuat agar cek cakupan & akun
         // ADMIN pada aksi per baris tidak menambah query.
         if (DataAccessService::isAreaScopedAdmin($user)) {
-            return DataAccessService::scopeOwnedRecords($query->with(['user.role', 'trashedUser.role']), $user, 'kpis.user_id');
+            return DataAccessService::scopeOwnedRecords($query->with(DataAccessService::adminRelations('user', 'trashedUser')), $user, 'kpis.user_id');
         }
 
         $managedUserIds = ApprovalScopeService::getManagedUserIdsOneLevelDown((int) Auth::id());

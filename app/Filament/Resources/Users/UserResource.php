@@ -853,7 +853,7 @@ class UserResource extends Resource
 
         if (! DataAccessService::anotherGlobalAdminExists($record)) {
             throw ValidationException::withMessages([
-                'data.role_id' => 'Minimal harus ada satu admin dengan akses seluruh area.',
+                'data.role_id' => DataAccessService::LAST_GLOBAL_ADMIN_MESSAGE,
             ]);
         }
     }
@@ -2161,7 +2161,9 @@ class UserResource extends Resource
      */
     protected static function baseEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery();
+        // Mode 'spatie': aksi per baris (hapus, masuk sebagai) membaca role spatie pemilik baris.
+        return parent::getEloquentQuery()
+            ->when(DataAccessService::usesSpatieRoles(), fn (Builder $query) => $query->with('roles'));
     }
 
     /**
@@ -2185,7 +2187,6 @@ class UserResource extends Resource
             return $query->whereRaw('1 = 0');
         }
 
-        return DataAccessService::scopeEmployees($query, $actor)
-            ->whereDoesntHave('role', fn (Builder $roleQuery): Builder => $roleQuery->where('name', User::ROLE_ADMIN));
+        return DataAccessService::scopeAdminAccounts(DataAccessService::scopeEmployees($query, $actor), exclude: true);
     }
 }

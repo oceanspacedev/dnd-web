@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\JobLevel;
 use App\Models\User;
 use App\Policies\AttendancePolicy;
 use Illuminate\Database\Eloquent\Builder;
@@ -19,11 +20,24 @@ use Illuminate\Support\Facades\DB;
  *
  * Pakai service ini, bukan cek nama role 'ADMIN' / role_id 1, setiap kali menentukan
  * data karyawan mana yang terlihat. Memo per request lewat scoped binding (aman untuk Octane).
+ *
+ * "Siapa ADMIN / super admin" dibaca menurut config('access.driver') (env ACCESS_DRIVER):
+ * - 'legacy' (default): Jabatan ADMIN + users.data_access, seperti di atas.
+ * - 'spatie': role spatie `super_admin` (seluruh badan usaha) dan `Admin Badan Usaha`. Keduanya hanya
+ *   ditulis proyeksi AccessRoleService dari aturan 'legacy', jadi flag bisa dibalik kapan saja.
+ * "Data mana" (badan usaha, tim) tetap dihitung di sini di kedua mode.
  */
 class DataAccessService
 {
     /** Role atasan yang mengelola tim lewat approval line (menu Tim Saya). */
     public const SUPERVISOR_ROLES = ['TEAM LEADER', 'COORDINATOR', 'MANAGER', 'CHIEF', 'BOD'];
+
+    public const DRIVER_LEGACY = 'legacy';
+
+    public const DRIVER_SPATIE = 'spatie';
+
+    /** Pesan penjaga super admin terakhir (form Karyawan, API, import, hapus akun, master Jabatan). */
+    public const LAST_GLOBAL_ADMIN_MESSAGE = 'Minimal harus ada satu admin dengan akses seluruh area.';
 
     /** @var array<int, array<int>> */
     private array $areaMemo = [];
@@ -45,9 +59,14 @@ class DataAccessService
         $instance->userAdminMemo = [];
     }
 
+    public static function usesSpatieRoles(): bool
+    {
+        return config('access.driver') === self::DRIVER_SPATIE;
+    }
+
     public static function isAdmin(?User $user): bool
     {
-        return $user?->isAdmin() ?? false;
+        return self::accessRole($user) !== null;
     }
 
     /**
@@ -55,7 +74,77 @@ class DataAccessService
      */
     public static function hasGlobalAccess(?User $user): bool
     {
-        return self::isAdmin($user) && $user->data_access !== User::DATA_ACCESS_SELECTED;
+        return self::accessRole($user) === AccessRoleService::SUPER_ADMIN;
+    }
+
+    /**
+     * Batasi query tabel users ke akun ADMIN (super admin maupun admin badan usaha), atau dengan $exclude
+     * ke akun selain ADMIN. Satu-satunya tempat predikat "akun ADMIN" untuk query; mengikuti access.driver.
+     *
+     * @template TModel of \Illuminate\Database\Eloquent\Model
+     *
+     * @param  Builder<TModel>  $usersQuery
+     * @return Builder<TModel>
+     */
+    public static function scopeAdminAccounts(Builder $usersQuery, bool $exclude = false): Builder
+    {
+        $method = $exclude ? 'whereDoesntHave' : 'whereHas';
+
+        if (self::usesSpatieRoles()) {
+            return $usersQuery->{$method}('roles', fn (Builder $role) => $role
+                ->whereIn('name', AccessRoleService::MANAGED_ROLES)
+                ->where('guard_name', AccessRoleService::GUARD));
+        }
+
+        return $usersQuery->{$method}('role', fn (Builder $role) => $role->where('name', User::ROLE_ADMIN));
+    }
+
+    /**
+     * Relasi User yang dibaca predikat "akun ADMIN", untuk eager load pada daftar yang mengeceknya per baris:
+     * Jabatan, ditambah role spatie di mode 'spatie'. Dengan $owners hasilnya diberi awalan relasi pemilik,
+     * mis. adminRelations('user', 'trashedUser') => ['user.role', 'trashedUser.role', ...].
+     *
+     * @return list<string>
+     */
+    public static function adminRelations(string ...$owners): array
+    {
+        $relations = self::usesSpatieRoles() ? ['role', 'roles'] : ['role'];
+
+        if ($owners === []) {
+            return $relations;
+        }
+
+        $prefixed = [];
+
+        foreach ($owners as $owner) {
+            foreach ($relations as $relation) {
+                $prefixed[] = "{$owner}.{$relation}";
+            }
+        }
+
+        return $prefixed;
+    }
+
+    /**
+     * Batasi query tabel users ke super admin (ADMIN dengan akses seluruh badan usaha). Mengikuti access.driver.
+     *
+     * @template TModel of \Illuminate\Database\Eloquent\Model
+     *
+     * @param  Builder<TModel>  $usersQuery
+     * @return Builder<TModel>
+     */
+    public static function scopeGlobalAdmins(Builder $usersQuery): Builder
+    {
+        if (self::usesSpatieRoles()) {
+            return $usersQuery->whereHas('roles', fn (Builder $role) => $role
+                ->where('name', AccessRoleService::SUPER_ADMIN)
+                ->where('guard_name', AccessRoleService::GUARD));
+        }
+
+        return self::scopeAdminAccounts($usersQuery)
+            ->where(fn (Builder $access) => $access
+                ->whereNull('data_access')
+                ->orWhere('data_access', '!=', User::DATA_ACCESS_SELECTED));
     }
 
     /**
@@ -65,13 +154,26 @@ class DataAccessService
      */
     public static function anotherGlobalAdminExists(User $user): bool
     {
-        return User::query()
-            ->whereKeyNot($user->getKey())
-            ->whereHas('role', fn (Builder $roleQuery) => $roleQuery->where('name', User::ROLE_ADMIN))
-            ->where(fn (Builder $access) => $access
-                ->whereNull('data_access')
-                ->orWhere('data_access', '!=', User::DATA_ACCESS_SELECTED))
-            ->exists();
+        return self::scopeGlobalAdmins(User::query()->whereKeyNot($user->getKey()))->exists();
+    }
+
+    /**
+     * $user adalah super admin aktif terakhir: tidak boleh dihapus/dinonaktifkan atau diturunkan.
+     */
+    public static function isLastGlobalAdmin(User $user): bool
+    {
+        return ! $user->trashed() && self::hasGlobalAccess($user) && ! self::anotherGlobalAdminExists($user);
+    }
+
+    /**
+     * Jabatan ADMIN yang bila diganti namanya atau dihapus tidak menyisakan super admin: nama Jabatan
+     * menentukan status ADMIN (dan role spatie hasil proyeksinya) semua pemegangnya.
+     */
+    public static function isLastGlobalAdminJobLevel(JobLevel $jobLevel): bool
+    {
+        return $jobLevel->exists
+            && $jobLevel->getOriginal('name') === User::ROLE_ADMIN
+            && ! self::scopeGlobalAdmins(User::query()->where('role_id', '!=', $jobLevel->getKey()))->exists();
     }
 
     /**
@@ -79,7 +181,7 @@ class DataAccessService
      */
     public static function isAreaScopedAdmin(?User $user): bool
     {
-        return self::isAdmin($user) && $user->data_access === User::DATA_ACCESS_SELECTED;
+        return self::accessRole($user) === AccessRoleService::AREA_ADMIN;
     }
 
     /**
@@ -372,8 +474,7 @@ class DataAccessService
         }
 
         // Akun dirinya sendiri tetap boleh bila sudah termasuk cakupan di atas (sama dengan canWriteForUser).
-        return $usersQuery->where(fn (Builder $writable) => $writable
-            ->whereDoesntHave('role', fn (Builder $role) => $role->where('name', User::ROLE_ADMIN))
+        return $usersQuery->where(fn (Builder $writable) => self::scopeAdminAccounts($writable, exclude: true)
             ->orWhere($column, (int) $actor->getKey()));
     }
 
@@ -391,11 +492,8 @@ class DataAccessService
         }
 
         $actorId = (int) $actor->getKey();
-        $adminIds = DB::table('users')
-            ->join('job_levels', 'job_levels.id', '=', 'users.role_id')
-            ->whereIn('users.id', $ids)
-            ->where('job_levels.name', User::ROLE_ADMIN)
-            ->pluck('users.id')
+        $adminIds = self::scopeAdminAccounts(User::withTrashed()->whereIn('id', $ids))
+            ->pluck('id')
             ->map(static fn ($id): int => (int) $id)
             ->all();
 
@@ -484,16 +582,45 @@ class DataAccessService
             ->all();
     }
 
+    /**
+     * Role akses akun: AccessRoleService::SUPER_ADMIN, AREA_ADMIN, atau null (bukan ADMIN).
+     * Mode 'spatie' membaca role spatie yang tersimpan; model yang belum disimpan belum punya proyeksi,
+     * jadi dihitung dengan aturan lama seperti mode 'legacy'.
+     */
+    private static function accessRole(?User $user): ?string
+    {
+        if (! $user instanceof User) {
+            return null;
+        }
+
+        if (! self::usesSpatieRoles() || ! $user->exists) {
+            return AccessRoleService::expectedRole($user);
+        }
+
+        $names = $user->roles->where('guard_name', AccessRoleService::GUARD)->pluck('name');
+
+        // Proyeksi tidak pernah memasang keduanya; bila terjadi, pakai yang lebih sempit.
+        if ($names->contains(AccessRoleService::AREA_ADMIN)) {
+            return AccessRoleService::AREA_ADMIN;
+        }
+
+        return $names->contains(AccessRoleService::SUPER_ADMIN) ? AccessRoleService::SUPER_ADMIN : null;
+    }
+
     private function userIsAdmin(User|int|string $target): bool
     {
         if ($target instanceof User) {
-            return $target->isAdmin();
+            return self::isAdmin($target);
         }
 
         $userId = (int) $target;
 
         if (array_key_exists($userId, $this->userAdminMemo)) {
             return $this->userAdminMemo[$userId];
+        }
+
+        if (self::usesSpatieRoles()) {
+            return $this->userAdminMemo[$userId] = self::scopeAdminAccounts(User::withTrashed()->whereKey($userId))->exists();
         }
 
         return $this->userAdminMemo[$userId] = DB::table('users')

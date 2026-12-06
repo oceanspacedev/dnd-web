@@ -120,6 +120,6 @@ class TeamMemberResource extends UserResource
             return $query;
         }
 
-        return $query->whereDoesntHave('role', fn (Builder $roleQuery): Builder => $roleQuery->where('name', User::ROLE_ADMIN));
+        return DataAccessService::scopeAdminAccounts($query, exclude: true);
     }
 }

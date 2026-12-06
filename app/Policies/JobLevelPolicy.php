@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Models\JobLevel;
 use App\Models\User;
 use App\Services\DataAccessService;
+use Illuminate\Auth\Access\Response;
 
 /**
  * Jabatan (JobLevel, dulu Role) adalah master data lintas badan usaha: hanya super admin
@@ -48,9 +49,16 @@ class JobLevelPolicy
     /**
      * Determine whether the user can delete the model.
      */
-    public function delete(User $user, JobLevel $role): bool
+    public function delete(User $user, JobLevel $role): Response|bool
     {
-        return $this->canManage($user);
+        if (! $this->canManage($user)) {
+            return false;
+        }
+
+        // Menghapus Jabatan ADMIN mencabut ADMIN dari semua pemegangnya; super admin terakhir harus tersisa.
+        return DataAccessService::isLastGlobalAdminJobLevel($role)
+            ? Response::deny(DataAccessService::LAST_GLOBAL_ADMIN_MESSAGE)
+            : Response::allow();
     }
 
     /**
@@ -80,9 +88,9 @@ class JobLevelPolicy
     /**
      * Determine whether the user can permanently delete the model.
      */
-    public function forceDelete(User $user, JobLevel $role): bool
+    public function forceDelete(User $user, JobLevel $role): Response|bool
     {
-        return $this->canManage($user);
+        return $this->delete($user, $role);
     }
 
     /**

@@ -345,7 +345,8 @@ class AccessRoleProjectionTest extends TestCase
 
     public function test_saving_users_still_works_while_the_spatie_tables_are_missing(): void
     {
-        // Jeda deploy: kode baru sudah jalan, migrasi belum.
+        // Jeda deploy: kode baru sudah jalan, migrasi belum. Mode 'spatie' membutuhkan tabelnya, jadi hanya 'legacy'.
+        config(['access.driver' => 'legacy']);
         Schema::disableForeignKeyConstraints();
         foreach (['role_has_permissions', 'model_has_roles', 'model_has_permissions', 'roles', 'permissions'] as $table) {
             Schema::drop($table);
@@ -363,6 +364,9 @@ class AccessRoleProjectionTest extends TestCase
 
     public function test_the_spatie_role_itself_grants_nothing_yet(): void
     {
+        // Berlaku di mode 'legacy' (bawaan); mode 'spatie' diuji AccessDriverTest.
+        config(['access.driver' => 'legacy']);
+
         $staff = $this->fixtureUser('staff', 'STAFF', $this->home);
         $target = $this->fixtureUser('target', 'STAFF', $this->other);
 

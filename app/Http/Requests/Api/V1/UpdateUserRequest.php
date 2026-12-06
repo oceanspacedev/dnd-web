@@ -322,7 +322,7 @@ class UpdateUserRequest extends FormRequest
             }
 
             if (! DataAccessService::anotherGlobalAdminExists($target)) {
-                $fail('Minimal harus ada satu admin dengan akses seluruh area.');
+                $fail(DataAccessService::LAST_GLOBAL_ADMIN_MESSAGE);
             }
         };
     }

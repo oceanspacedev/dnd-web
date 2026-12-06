@@ -283,7 +283,18 @@ class User extends Authenticatable implements FilamentUser, HasName
         return $this->belongsToMany(Area::class, 'user_area_access')->withTimestamps();
     }
 
+    /**
+     * Akun ADMIN (super admin atau admin badan usaha), mengikuti config('access.driver').
+     */
     public function isAdmin(): bool
+    {
+        return DataAccessService::isAdmin($this);
+    }
+
+    /**
+     * Jabatan akun ini bernama ADMIN (aturan lama; sumber proyeksi role spatie). Untuk hak akses pakai isAdmin().
+     */
+    public function hasAdminJobLevel(): bool
     {
         return $this->role?->name === self::ROLE_ADMIN;
     }

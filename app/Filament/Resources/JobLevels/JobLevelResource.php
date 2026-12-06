@@ -4,6 +4,9 @@ namespace App\Filament\Resources\JobLevels;
 
 use App\Filament\Resources\JobLevels\Pages\ManageJobLevels;
 use App\Models\JobLevel;
+use App\Models\User;
+use App\Services\DataAccessService;
+use Closure;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -40,6 +43,12 @@ class JobLevelResource extends Resource
                 TextInput::make('name')
                     ->label('Nama Role')
                     ->required()
+                    // Mengganti nama Jabatan ADMIN mencabut ADMIN dari semua pemegangnya.
+                    ->rule(fn (?JobLevel $record): Closure => function (string $attribute, mixed $value, Closure $fail) use ($record): void {
+                        if ($record && $value !== User::ROLE_ADMIN && DataAccessService::isLastGlobalAdminJobLevel($record)) {
+                            $fail(DataAccessService::LAST_GLOBAL_ADMIN_MESSAGE);
+                        }
+                    })
                     ->maxLength(255),
 
                 TextInput::make('level')
@@ -97,7 +106,9 @@ class JobLevelResource extends Resource
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    // Periksa policy per Jabatan: Jabatan ADMIN terakhir tidak ikut terhapus.
+                    DeleteBulkAction::make()
+                        ->authorizeIndividualRecords(),
                 ]),
             ]);
     }

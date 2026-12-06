@@ -601,7 +601,7 @@ class AttendanceResource extends Resource
         // Hak edit/hapus admin per badan usaha dicek per baris dari badan usaha & role pemilik:
         // muat sekaligus (trashedUser untuk pemilik yang sudah dihapus) agar tidak ada query per baris.
         if (DataAccessService::isAreaScopedAdmin($user)) {
-            $query->with(['user.role', 'trashedUser.role']);
+            $query->with(DataAccessService::adminRelations('user', 'trashedUser'));
         }
 
         return $query;

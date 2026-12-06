@@ -6,7 +6,6 @@ use App\Models\Cutpoint;
 use App\Models\User;
 use App\Services\ApprovalScopeService;
 use App\Services\DataAccessService;
-use Illuminate\Database\Eloquent\Builder;
 
 class CutpointPolicy
 {
@@ -60,13 +59,10 @@ class CutpointPolicy
         }
 
         if ($owner instanceof User) {
-            return ! $owner->isAdmin();
+            return ! DataAccessService::isAdmin($owner);
         }
 
-        return ! User::withTrashed()
-            ->whereKey($owner)
-            ->whereHas('role', fn (Builder $role) => $role->where('name', User::ROLE_ADMIN))
-            ->exists();
+        return ! DataAccessService::scopeAdminAccounts(User::withTrashed()->whereKey($owner))->exists();
     }
 
     /**
