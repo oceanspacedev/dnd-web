@@ -23,6 +23,7 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
 use Laravel\Sanctum\HasApiTokens;
+use Spatie\Permission\Traits\HasRoles;
 
 class User extends Authenticatable implements FilamentUser, HasName
 {
@@ -31,6 +32,9 @@ class User extends Authenticatable implements FilamentUser, HasName
     /** @use HasFactory<UserFactory> */
     use HasFactory;
 
+    // Role spatie: `roles()` (jamak). `role()` (tunggal) tetap Jabatan. Tanpa HasPanelShield: semua karyawan
+    // boleh masuk panel. Role-nya proyeksi dari DataAccessService, lihat App\Services\AccessRoleService.
+    use HasRoles;
     use Notifiable, SoftDeletes;
 
     public const ROLE_ADMIN = 'ADMIN';

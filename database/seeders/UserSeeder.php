@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\User;
+use App\Services\AccessRoleService;
 use Illuminate\Database\Seeder;
 
 class UserSeeder extends Seeder
@@ -112,5 +113,12 @@ class UserSeeder extends Seeder
                 'approval_id' => 3,
             ],
         ]);
+
+        // insert() melewati event Eloquent, jadi role spatie disamakan di sini.
+        $roles = app(AccessRoleService::class);
+
+        if ($roles->tablesExist()) {
+            $roles->syncAll();
+        }
     }
 }

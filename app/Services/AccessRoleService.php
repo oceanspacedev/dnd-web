@@ -1,0 +1,276 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\User;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Spatie\Permission\Models\Role;
+
+/**
+ * Proyeksi aturan akses lama ke role spatie (fase 5.2).
+ *
+ * Sumber kebenaran masih DataAccessService (Jabatan ADMIN + users.data_access). Service ini hanya
+ * menyalin hasilnya ke dua role spatie supaya fase 5.3 bisa beralih tanpa mengubah siapa boleh apa:
+ *
+ * - `super_admin`        : DataAccessService::hasGlobalAccess($user).
+ * - `Admin Badan Usaha`  : DataAccessService::isAdmin($user) tetapi tidak global.
+ * - tanpa keduanya       : selain itu.
+ *
+ * Perhitungannya sengaja di PHP, bukan SQL: collation `_ci` menyamakan 'admin' dan 'ADMIN ', sedangkan
+ * User::isAdmin() membandingkan nama Jabatan secara persis.
+ *
+ * Belum ada kode yang membaca role ini untuk memutuskan akses. Role lain yang dibuat lewat halaman Peran
+ * tidak disentuh.
+ */
+class AccessRoleService
+{
+    /** Sama dengan config('filament-shield.super_admin.name'). */
+    public const SUPER_ADMIN = 'super_admin';
+
+    public const AREA_ADMIN = 'Admin Badan Usaha';
+
+    /** Role yang dikelola proyeksi; jangan diberikan atau dicabut dengan tangan. */
+    public const MANAGED_ROLES = [self::SUPER_ADMIN, self::AREA_ADMIN];
+
+    public const GUARD = 'web';
+
+    private bool $tablesExist = false;
+
+    /**
+     * Role yang seharusnya dimiliki user menurut aturan lama.
+     */
+    public static function expectedRole(User $user): ?string
+    {
+        if (DataAccessService::hasGlobalAccess($user)) {
+            return self::SUPER_ADMIN;
+        }
+
+        return DataAccessService::isAdmin($user) ? self::AREA_ADMIN : null;
+    }
+
+    public static function isManagedRole(string $name): bool
+    {
+        return in_array($name, self::MANAGED_ROLES, true);
+    }
+
+    /**
+     * Tabel spatie sudah ada. False di jeda deploy (kode baru, migrasi belum jalan) dan di tes yang
+     * membangun skema sendiri; saat itu proyeksi dilewati supaya penyimpanan user tidak gagal.
+     */
+    public function tablesExist(): bool
+    {
+        return $this->tablesExist = $this->tablesExist
+            || (Schema::hasTable($this->table('roles')) && Schema::hasTable($this->table('model_has_roles')));
+    }
+
+    /**
+     * Membuat dua role proyeksi bila belum ada.
+     */
+    public function ensureRoles(): void
+    {
+        $existing = $this->roleIds();
+
+        foreach (array_diff(self::MANAGED_ROLES, array_keys($existing)) as $name) {
+            Role::query()->create(['name' => $name, 'guard_name' => self::GUARD]);
+        }
+    }
+
+    /**
+     * Menyamakan role spatie satu user dengan aturan lama. Mengembalikan true bila ada yang diubah.
+     *
+     * Jabatan dibaca ulang dari database: relasi `role` yang sudah dimuat bisa basi setelah role_id diganti.
+     */
+    public function project(User $user): bool
+    {
+        if (! $user->exists || ! $this->tablesExist()) {
+            return false;
+        }
+
+        $subject = $user->withoutRelations()->load('role');
+        $roleIds = $this->roleIds();
+        $actual = $this->assignedRoles([$subject->getKey()], $roleIds)[$subject->getKey()] ?? [];
+
+        $changed = $this->apply($subject, self::expectedRole($subject), $actual, $roleIds);
+
+        if ($changed) {
+            $user->unsetRelation('roles');
+        }
+
+        return $changed;
+    }
+
+    /**
+     * Menyamakan semua user dengan role_id tertentu (dipakai saat nama Jabatan berubah atau Jabatan dihapus).
+     */
+    public function projectJobLevel(int|string $jobLevelId): void
+    {
+        if (! $this->tablesExist()) {
+            return;
+        }
+
+        $roleIds = $this->roleIds();
+
+        User::withTrashed()
+            ->where('role_id', $jobLevelId)
+            ->with('role')
+            ->chunkById(500, function (Collection $users) use (&$roleIds): void {
+                $assigned = $this->assignedRoles($users->modelKeys(), $roleIds);
+
+                foreach ($users as $user) {
+                    $this->apply($user, self::expectedRole($user), $assigned[$user->getKey()] ?? [], $roleIds);
+                }
+            });
+    }
+
+    /**
+     * Menyamakan (atau, dengan $dryRun, hanya membandingkan) semua user termasuk yang soft-deleted.
+     *
+     * @return array{
+     *     users: int,
+     *     super_admin: int,
+     *     area_admin: int,
+     *     none: int,
+     *     differences: list<array{id: int|string, username: ?string, expected: ?string, actual: list<string>}>
+     * }
+     */
+    public function syncAll(bool $dryRun = false): array
+    {
+        $result = ['users' => 0, 'super_admin' => 0, 'area_admin' => 0, 'none' => 0, 'differences' => []];
+
+        if (! $dryRun) {
+            $this->ensureRoles();
+        }
+
+        $roleIds = $this->roleIds();
+
+        User::withTrashed()
+            ->with('role')
+            ->chunkById(500, function (Collection $users) use (&$result, &$roleIds, $dryRun): void {
+                $assigned = $this->assignedRoles($users->modelKeys(), $roleIds);
+
+                foreach ($users as $user) {
+                    $expected = self::expectedRole($user);
+                    $actual = $assigned[$user->getKey()] ?? [];
+
+                    $result['users']++;
+                    $result[match ($expected) {
+                        self::SUPER_ADMIN => 'super_admin',
+                        self::AREA_ADMIN => 'area_admin',
+                        default => 'none',
+                    }]++;
+
+                    if ($actual === array_filter([$expected])) {
+                        continue;
+                    }
+
+                    $result['differences'][] = [
+                        'id' => $user->getKey(),
+                        'username' => $user->username,
+                        'expected' => $expected,
+                        'actual' => $actual,
+                    ];
+
+                    if (! $dryRun) {
+                        $this->apply($user, $expected, $actual, $roleIds);
+                    }
+                }
+            });
+
+        return $result;
+    }
+
+    /**
+     * @param  list<string>  $actual  role proyeksi yang sekarang terpasang
+     * @param  array<string, int|string>  $roleIds  id role proyeksi; dilengkapi bila role belum ada
+     */
+    private function apply(User $user, ?string $expected, array $actual, array &$roleIds): bool
+    {
+        if ($actual === array_filter([$expected])) {
+            return false;
+        }
+
+        if ($expected !== null && ! isset($roleIds[$expected])) {
+            $this->ensureRoles();
+            $roleIds = $this->roleIds();
+        }
+
+        // Cabut dan pasang dalam satu transaksi: tidak ada saat user memegang dua role proyeksi atau tanpa role.
+        DB::transaction(function () use ($user, $expected, $actual, $roleIds): void {
+            $remove = array_diff($actual, [$expected]);
+
+            if ($remove !== []) {
+                $user->roles()->detach(array_values(array_intersect_key($roleIds, array_flip($remove))));
+            }
+
+            if ($expected !== null && ! in_array($expected, $actual, true)) {
+                $user->roles()->attach($roleIds[$expected]);
+            }
+        });
+
+        $user->unsetRelation('roles');
+
+        return true;
+    }
+
+    /**
+     * Role proyeksi yang terpasang per user, urut nama, dalam satu query.
+     *
+     * @param  array<int, int|string>  $userIds
+     * @param  array<string, int|string>  $roleIds
+     * @return array<int|string, list<string>>
+     */
+    private function assignedRoles(array $userIds, array $roleIds): array
+    {
+        if ($roleIds === [] || $userIds === []) {
+            return [];
+        }
+
+        $pivotRole = config('permission.column_names.role_pivot_key') ?: 'role_id';
+        $morphKey = config('permission.column_names.model_morph_key') ?: 'model_id';
+        $names = array_flip($roleIds);
+        $assigned = [];
+
+        DB::table($this->table('model_has_roles'))
+            ->where('model_type', (new User)->getMorphClass())
+            ->whereIn($morphKey, $userIds)
+            ->whereIn($pivotRole, array_values($roleIds))
+            ->get([$morphKey, $pivotRole])
+            ->each(function (object $row) use (&$assigned, $names, $morphKey, $pivotRole): void {
+                $assigned[$row->{$morphKey}][] = $names[$row->{$pivotRole}];
+            });
+
+        return array_map(static function (array $names): array {
+            sort($names);
+
+            return $names;
+        }, $assigned);
+    }
+
+    /**
+     * Id dua role proyeksi yang sudah ada, per nama kanonik. Nama dicocokkan oleh database (seperti
+     * index unik-nya), jadi tidak pernah mencoba membuat kembaran yang hanya beda kapital.
+     *
+     * @return array<string, int|string>
+     */
+    private function roleIds(): array
+    {
+        $ids = [];
+
+        foreach (self::MANAGED_ROLES as $name) {
+            $id = Role::query()->where('name', $name)->where('guard_name', self::GUARD)->value('id');
+
+            if ($id !== null) {
+                $ids[$name] = $id;
+            }
+        }
+
+        return $ids;
+    }
+
+    private function table(string $key): string
+    {
+        return (string) config("permission.table_names.{$key}", $key);
+    }
+}

@@ -5,6 +5,7 @@ namespace App\Providers\Filament;
 use App\Filament\Pages\Auth\Login;
 use App\Filament\Pages\Dashboard;
 use Apriansyahrs\MekayaTheme\MekayaPlugin;
+use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
@@ -30,6 +31,16 @@ class AdminPanelProvider extends PanelProvider
             ->plugin(
                 MekayaPlugin::make()
                     ->colors(['primary' => Color::Purple]),
+            )
+            // Halaman Peran (role spatie) di /admin/shield/roles, hanya super admin (App\Policies\RolePolicy).
+            // Jabatan tetap di /admin/roles. Permission-nya belum dipakai untuk memutuskan akses.
+            ->plugin(
+                FilamentShieldPlugin::make()
+                    ->navigationGroup('Settings')
+                    ->navigationLabel('Peran')
+                    ->navigationIcon('heroicon-o-key')
+                    ->activeNavigationIcon('heroicon-s-key')
+                    ->navigationSort(5),
             )
             ->viteTheme('resources/css/app.css')
             // Keep username-based login after plugin so it wins over Mekaya's default auth pages

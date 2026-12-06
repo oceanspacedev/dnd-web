@@ -92,6 +92,39 @@ Role awal dari seeder adalah `ADMIN`, `STAFF`, `TEAM LEADER`, `COORDINATOR`, `MA
 
 "Role" di aplikasi ini adalah **Jabatan**: tabel `job_levels` (dulu `roles`), model `App\Models\JobLevel`, menu **Settings > Jabatan** (`/admin/roles`). Kolom `users.role_id`, relasi `User::role()`, dan field API `role{id,name}` / `role_id` sengaja tetap memakai nama lama.
 
+### Jabatan dan Peran (role spatie)
+
+Sejak Filament Shield + `spatie/laravel-permission` dipasang ada dua hal yang sama-sama disebut "role":
+
+| | Jabatan | Peran |
+|---|---|---|
+| Menu | **Settings > Jabatan** (`/admin/roles`) | **Settings > Peran** (`/admin/shield/roles`) |
+| Tabel / model | `job_levels` / `App\Models\JobLevel` | `roles`, `permissions`, pivot spatie / `Spatie\Permission\Models\Role` |
+| Di model `User` | `role()` (tunggal), `role_id` | `roles()` (jamak, trait `HasRoles`) |
+| Policy | `JobLevelPolicy` | `RolePolicy`, hanya super admin |
+
+**Yang memutuskan akses masih `DataAccessService`** (Jabatan `ADMIN` + `users.data_access`) dan policy di `app/Policies`. Peran belum dibaca oleh kode mana pun: mencentang permission di halaman Peran, atau memasang peran ke akun dengan tangan, **tidak mengubah siapa boleh apa**. Halaman Peran menampilkan daftar resource dan halaman panel supaya siap dipakai di tahap berikutnya.
+
+Dua peran dikelola otomatis sebagai proyeksi dari aturan lama ([`app/Services/AccessRoleService.php`](app/Services/AccessRoleService.php)):
+
+| Peran | Dimiliki tepat oleh |
+|---|---|
+| `super_admin` | Jabatan `ADMIN` dengan akses seluruh badan usaha (`DataAccessService::hasGlobalAccess`) |
+| `Admin Badan Usaha` | Jabatan `ADMIN` dengan akses badan usaha tertentu |
+| (tanpa keduanya) | semua akun lain |
+
+- Proyeksi berjalan saat akun dibuat, saat `role_id` atau `data_access` berubah, saat akun dipulihkan, dan saat nama Jabatan diubah atau Jabatan dihapus (`AccessRoleObserver`). Akun yang soft-deleted ikut dihitung.
+- Penulisan yang melewati event Eloquent (query builder, `insert` massal, SQL langsung) tidak tertangkap. Periksa dan samakan dengan:
+
+  ```bash
+  php artisan access:sync-roles --dry-run   # hanya melaporkan; exit 1 bila ada selisih
+  php artisan access:sync-roles             # menyamakan; aman diulang
+  ```
+
+- Jangan memberi atau mencabut dua peran itu dengan tangan, dan jangan mengganti namanya: sinkronisasi berikutnya mengembalikannya. Keduanya tidak bisa dihapus dari halaman Peran, dan hapus massal peran dimatikan. Peran lain yang dibuat di halaman Peran tidak disentuh.
+- **Jangan pernah menjalankan `php artisan shield:setup` atau `shield:install`.** `shield:setup` menganggap Shield sudah terpasang karena tabel `roles` ada lalu menawarkan pasang ulang, dan pasang ulang men-drop tabel permission. Keduanya, juga `shield:generate`, `shield:publish`, `shield:seeder`, dan `shield:super-admin`, ditolak lewat `FilamentShield::prohibitDestructiveCommands()` di `AppServiceProvider`. Config dan migrasi Shield/spatie diterbitkan lewat `vendor:publish --tag` dan sudah ada di repository.
+- `config/permission.php` `register_permission_check_method` sengaja `false` dan `filament-shield.super_admin.define_via_gate` `false`: tidak ada `Gate::before` dari spatie maupun Shield. Key cache permission memuat `APP_ENV` (`PERMISSION_CACHE_KEY` untuk menimpanya) supaya staging dan production tidak berbagi cache.
+
 ### Model hierarchy
 
 - `users.approval_id` menunjuk user yang menjadi atasan/approver.
@@ -761,6 +794,8 @@ bash deploy.sh
 - Bila histori export lama harus tetap dapat diunduh setelah pindah ke S3, pindahkan object `filament_exports/{export-id}` dan ubah `exports.file_disk` dari `local` ke `s3` hanya setelah tiap object terverifikasi. Jika histori tidak dipertahankan, hapus/expire record dan file lama sesuai kebijakan retensi.
 - Setelah mengubah disk atau driver session/cache/queue, jalankan `php artisan app:storage-probe` dan `php artisan optimize:clear`, lalu ulangi smoke test login, upload/import, export, queue, scheduler, dan reminder dry-run.
 - Migration akses data `2026_10_17_090000_add_data_access_to_users_table` menambah `users.data_access` (default `all`, sehingga admin lama tetap melihat seluruh badan usaha) dan pivot `user_area_access`. Bila migration ini di-rollback, admin dengan akses `selected` beserta badan usahanya disimpan di tabel `user_area_access_rollback_backup` dan dipulihkan otomatis saat `migrate` berikutnya, agar admin badan usaha tertentu tidak diam-diam menjadi super admin. Jangan hapus tabel itu selama rollback. Admin yang dibuat atau dipromosikan selama rollback mendapat default `all` seperti saat deploy pertama; periksa daftar admin setelah migrate ulang.
+
+- **Shield + spatie (rilis terpisah setelah rename `roles` -> `job_levels`).** Migrasi `2026_12_06_110000_create_permission_tables` membuat tabel `roles`, `permissions`, dan tiga pivot; ia menolak jalan sebelum DDL apa pun bila masih ada tabel `roles` tanpa kolom `guard_name` (master Jabatan belum di-rename). `2026_12_06_110100_project_access_roles` membuat peran `super_admin` dan `Admin Badan Usaha` lalu memasangnya ke semua akun. Backup database dulu dan jalankan deploy di dalam `php artisan down`: `deploy.sh` menarik kode sebelum `migrate`, dan di jeda itu menghapus permanen sebuah akun gagal karena tabel pivot belum ada. Setelah deploy: `php artisan access:sync-roles --dry-run` harus melaporkan 0 selisih, jumlah `super_admin` dan `Admin Badan Usaha` harus sama dengan daftar admin yang dikenal, `/admin/shield/roles` terbuka untuk super admin dan 403 untuk akun lain, dan `/admin/roles` (Jabatan) tetap berjalan. Rollback berurutan terbalik: migrasi permission dulu, baru rename Jabatan (`down()` rename menolak selama tabel `roles` spatie masih ada).
 
 ## Batasan dan technical debt
 

@@ -7,28 +7,35 @@ use App\Filament\Auth\Pages\PhoneLogin;
 use App\Models\ApprovalRule;
 use App\Models\AttendanceComponent;
 use App\Models\Divisi;
+use App\Models\JobLevel;
 use App\Models\KpiCategory;
 use App\Models\KpiDescription;
 use App\Models\ScoringRule;
 use App\Models\User;
+use App\Observers\AccessRoleObserver;
 use App\Observers\KpiCategoryObserver;
 use App\Observers\KpiDescriptionObserver;
 use App\Observers\ScoringRuleCacheObserver;
+use App\Policies\RolePolicy;
+use App\Services\AccessRoleService;
 use App\Services\ApprovalResolverService;
 use App\Services\ApprovalScopeService;
 use App\Services\DataAccessService;
 use App\Services\ScoringRuleService;
 use App\Support\AuditedImpersonateManager;
 use App\Support\ObservabilityAccess;
+use BezhanSalleh\FilamentShield\Facades\FilamentShield;
 use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Livewire\Livewire;
+use Spatie\Permission\Models\Role;
 use STS\FilamentImpersonate\Events\EnterImpersonation;
 use STS\FilamentImpersonate\Events\LeaveImpersonation;
 use STS\FilamentImpersonate\ImpersonateManager;
@@ -41,6 +48,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         // Octane resets scoped bindings between requests and queue jobs.
+        $this->app->scoped(AccessRoleService::class);
         $this->app->scoped(ApprovalResolverService::class);
         $this->app->scoped(ApprovalScopeService::class);
         $this->app->scoped(DataAccessService::class);
@@ -59,6 +67,7 @@ class AppServiceProvider extends ServiceProvider
         Livewire::component('email-login', EmailLogin::class);
         ObservabilityAccess::register();
         $this->logImpersonation();
+        $this->registerAccessRoles();
 
         // Register observers for cache management
         KpiDescription::observe(KpiDescriptionObserver::class);
@@ -93,6 +102,23 @@ class AppServiceProvider extends ServiceProvider
             'filament-panels',
             resource_path('views/vendor/filament-panels'),
         );
+    }
+
+    /**
+     * Shield + spatie (fase 5.2). Hak akses tetap dari DataAccessService; role spatie hanya proyeksinya.
+     */
+    protected function registerAccessRoles(): void
+    {
+        // shield:setup menganggap Shield sudah terpasang dan shield:install --fresh men-drop tabel;
+        // generate/publish/seeder/super-admin menimpa policy dan resource atau memberi role dengan tangan.
+        // Semuanya ditolak di setiap environment. Config dan migrasi diterbitkan lewat vendor:publish --tag.
+        FilamentShield::prohibitDestructiveCommands();
+
+        // Tanpa policy ini setiap karyawan bisa mengelola role di /admin/shield/roles.
+        Gate::policy(Role::class, RolePolicy::class);
+
+        User::observe(AccessRoleObserver::class);
+        JobLevel::observe(AccessRoleObserver::class);
     }
 
     protected function logImpersonation(): void
