@@ -636,16 +636,24 @@ class UsersApiScopeTest extends TestCase
         $this->putJson('/api/v1/users/'.$this->ulsStaff->id, ['password' => 'complete123', 'no_hp' => '081322223333'])->assertOk();
         $this->assertTrue(Hash::check('complete123', (string) $this->ulsStaff->fresh()->password));
 
-        // Aksesnya melekat pada permission, bukan username: username itu bebas dipakai dan tidak membawa akses.
+        // Username yang dicadangkan hanya boleh dipakai super admin.
         $darkini->forceDelete();
-        $this->putJson('/api/v1/users/'.$this->ulsStaff->id, ['username' => 'Darkini'])->assertOk();
-        $this->assertSame('Darkini', $this->ulsStaff->fresh()->username);
-        $this->assertFalse(AttendancePolicy::canManageAllAttendance($this->ulsStaff->fresh()));
-        $this->putJson('/api/v1/users/'.$this->ulsStaff->id, ['password' => 'again12345'])->assertOk();
+        $this->postJson('/api/v1/users', $this->newEmployeePayload('darkini', $this->uls))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('username');
+        $this->putJson('/api/v1/users/'.$this->ulsStaff->id, ['username' => 'Darkini'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('username');
+        $this->assertSame('uls_staff', $this->ulsStaff->fresh()->username);
 
         $this->actingAsApi($this->superAdmin);
         $this->putJson('/api/v1/users/'.$this->ulsLead->id, ['password' => 'reset12345'])->assertOk();
         $this->assertTrue(Hash::check('reset12345', (string) $this->ulsLead->fresh()->password));
+        $this->postJson('/api/v1/users', $this->newEmployeePayload('darkini', $this->uls))->assertCreated();
+
+        // Username itu hanya dicadangkan: aksesnya melekat pada permission, jadi akun barunya tidak membawa akses.
+        $created = User::query()->where('username', 'darkini')->firstOrFail();
+        $this->assertFalse(AttendancePolicy::canManageAllAttendance($created));
     }
 
     private function actingAsApi(User $user): void

@@ -4,6 +4,7 @@ namespace App\Http\Requests\Api\V1;
 
 use App\Models\JobLevel;
 use App\Models\User;
+use App\Policies\AttendancePolicy;
 use App\Services\DataAccessService;
 use App\Support\WhatsAppNumber;
 use Closure;
@@ -16,6 +17,8 @@ class UpdateUserRequest extends FormRequest
 {
     /** Dipakai untuk id yang tidak ada maupun di luar akses data. */
     public const APPROVAL_OUT_OF_SCOPE = 'Approval line tidak valid atau berada di luar akses data Anda.';
+
+    public const RESERVED_USERNAME = 'Username ini khusus dan hanya dapat dipakai admin dengan akses seluruh area.';
 
     private ?User $targetUser = null;
 
@@ -62,7 +65,7 @@ class UpdateUserRequest extends FormRequest
         $isScopedAdmin = DataAccessService::isAreaScopedAdmin($actor instanceof User ? $actor : null);
 
         return [
-            'username' => ['sometimes', 'required', 'string', 'max:255', Rule::unique('users', 'username')->ignore($userId)],
+            'username' => ['sometimes', 'required', 'string', 'max:255', Rule::unique('users', 'username')->ignore($userId), $this->globalAttendanceUsernameAllowed()],
             'nama_lengkap' => ['sometimes', 'required', 'string', 'max:255'],
             'email' => ['sometimes', 'nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($userId)],
             'password' => ['nullable', 'string', 'min:6'],
@@ -138,6 +141,24 @@ class UpdateUserRequest extends FormRequest
         $this->merge([
             'no_hp' => WhatsAppNumber::toLocal((string) $value) ?? $value,
         ]);
+    }
+
+    /**
+     * Username yang dicadangkan (AttendancePolicy) hanya boleh dipakai super admin; nilai yang tidak berubah tetap boleh.
+     */
+    private function globalAttendanceUsernameAllowed(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail): void {
+            if (is_scalar($value) && (string) $value === (string) $this->targetUser()?->username) {
+                return;
+            }
+
+            $actor = $this->user();
+
+            if (AttendancePolicy::isGlobalAttendanceUsername($value) && ! ($actor instanceof User && $actor->can('useGlobalAttendanceUsername', User::class))) {
+                $fail(self::RESERVED_USERNAME);
+            }
+        };
     }
 
     private function targetUser(): ?User

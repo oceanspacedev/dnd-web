@@ -156,4 +156,12 @@ class UserPolicy
 
         return ! DataAccessService::isAreaScopedAdmin($user) || DataAccessService::coversTeamOf($user, $model);
     }
+
+    /**
+     * Username yang dicadangkan (AttendancePolicy::isGlobalAttendanceUsername) hanya boleh dipakai super admin.
+     */
+    public function useGlobalAttendanceUsername(User $user): bool
+    {
+        return $this->canManageAll($user);
+    }
 }

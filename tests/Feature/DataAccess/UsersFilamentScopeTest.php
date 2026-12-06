@@ -997,7 +997,7 @@ class UsersFilamentScopeTest extends TestCase
         $this->assertSame('081344445555', $darkini->no_hp);
     }
 
-    public function test_the_former_global_attendance_username_carries_no_access_and_is_not_reserved(): void
+    public function test_global_attendance_username_is_reserved_for_super_admin_and_carries_no_access(): void
     {
         $payload = [
             'nama_lengkap' => 'Calon Petugas Kehadiran',
@@ -1008,14 +1008,34 @@ class UsersFilamentScopeTest extends TestCase
             'approval_id' => $this->ulsManager->id,
         ];
 
-        // Akses kehadiran seluruh badan usaha melekat pada permission ManageAll:Attendance, bukan username:
-        // admin badan usaha boleh memakai username itu dan akun barunya tidak mendapat akses apa pun.
+        // Username yang dicadangkan: admin badan usaha dan atasan tidak boleh memakainya.
         $this->actAs($this->scopedAdmin);
         Livewire::test(CreateUser::class)
             ->fillForm([...$payload, 'username' => 'darkini'])
             ->call('create')
-            ->assertHasNoFormErrors();
+            ->assertHasFormErrors(['username']);
+        Livewire::test(EditUser::class, ['record' => $this->ulsStaff->getRouteKey()])
+            ->fillForm(['username' => 'Darkini'])
+            ->call('save')
+            ->assertHasFormErrors(['username']);
+        $this->assertSame('uls_staff', $this->ulsStaff->refresh()->username);
 
+        $this->actAs($this->gmdManager);
+        Livewire::test(CreateTeamMember::class)
+            ->fillForm([...$payload, 'username' => 'darkini', 'area_id' => $this->gmd->id, 'divisi_id' => $this->fixtureDivisi($this->gmd)->id, 'approval_id' => null])
+            ->call('create')
+            ->assertHasFormErrors(['username']);
+        $this->assertDatabaseMissing('users', ['username' => 'darkini']);
+
+        $this->actAs($this->superAdmin);
+        Livewire::test(CreateUser::class)
+            ->fillForm([...$payload, 'username' => 'darkini'])
+            ->call('create')
+            ->assertHasNoFormErrors();
+        $this->assertDatabaseHas('users', ['username' => 'darkini']);
+
+        // Username itu hanya dicadangkan: akses kehadiran seluruh badan usaha melekat pada permission
+        // ManageAll:Attendance, jadi akun barunya tidak mendapat akses apa pun.
         $created = User::query()->where('username', 'darkini')->firstOrFail();
         $this->assertFalse(AttendancePolicy::canManageAllAttendance($created));
         $this->assertFalse($created->can('viewAny', Attendance::class));

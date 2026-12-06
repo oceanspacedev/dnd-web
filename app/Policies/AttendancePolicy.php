@@ -18,6 +18,13 @@ class AttendancePolicy
     public const MANAGE_ALL_PERMISSION = 'ManageAll:Attendance';
 
     /**
+     * Username yang dicadangkan: hanya super admin yang boleh memberikannya ke sebuah akun
+     * (lihat UserPolicy::useGlobalAttendanceUsername). Daftar ini hanya mencadangkan nama, tidak memberi akses
+     * apa pun; akses kehadiran seluruh badan usaha ditentukan MANAGE_ALL_PERMISSION.
+     */
+    private const RESERVED_USERNAMES = ['darkini'];
+
+    /**
      * Seluruh data kehadiran: super admin (akses seluruh badan usaha) atau pemegang MANAGE_ALL_PERMISSION.
      */
     public static function canManageAllAttendance(?User $user): bool
@@ -32,6 +39,15 @@ class AttendancePolicy
 
         // Data login pemegangnya hanya boleh diatur super admin (lihat UserPolicy::changeCredentials).
         return $user->holdsPermission(self::MANAGE_ALL_PERMISSION);
+    }
+
+    /**
+     * Apakah username ini dicadangkan (tanpa membedakan huruf besar/kecil). Hanya menjawab soal nama:
+     * memakai username ini tidak memberi akses apa pun, aksesnya dari MANAGE_ALL_PERMISSION.
+     */
+    public static function isGlobalAttendanceUsername(mixed $username): bool
+    {
+        return is_string($username) && in_array(strtolower($username), self::RESERVED_USERNAMES, true);
     }
 
     /**
