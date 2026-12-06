@@ -6,7 +6,7 @@ use App\Filament\Widgets\LeaderboardKPI;
 use App\Models\Area;
 use App\Models\Cutpoint;
 use App\Models\Divisi;
-use App\Models\Role;
+use App\Models\JobLevel;
 use App\Models\User;
 use App\Services\ScoringRuleService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -35,7 +35,7 @@ class LeaderboardCacheRoundTripTest extends TestCase
 
         $area = Area::create(['name' => 'Cache Area']);
         $division = Divisi::create(['name' => 'Cache Division', 'area_id' => $area->id]);
-        $role = Role::create(['name' => 'CACHE TEST']);
+        $role = JobLevel::create(['name' => 'CACHE TEST']);
 
         foreach (['Andi Pratama' => 0, 'Budi Santoso' => 1] as $name => $cut) {
             $user = User::create([

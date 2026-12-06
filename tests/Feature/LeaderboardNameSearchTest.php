@@ -6,7 +6,7 @@ use App\Filament\Widgets\LeaderboardKPI;
 use App\Models\Area;
 use App\Models\Cutpoint;
 use App\Models\Divisi;
-use App\Models\Role;
+use App\Models\JobLevel;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use ReflectionMethod;
@@ -25,7 +25,7 @@ class LeaderboardNameSearchTest extends TestCase
 
         $area = Area::create(['name' => 'Search Area']);
         $division = Divisi::create(['name' => 'Search Division', 'area_id' => $area->id]);
-        $role = Role::create(['name' => 'SEARCH TEST']);
+        $role = JobLevel::create(['name' => 'SEARCH TEST']);
 
         // Cutpoint berbeda supaya urutan total skor (dan peringkat) deterministik: Andi > Budi > Citra.
         foreach (['Andi Pratama' => 0, 'Budi Santoso' => 1, 'Citra Andini' => 2] as $name => $cut) {

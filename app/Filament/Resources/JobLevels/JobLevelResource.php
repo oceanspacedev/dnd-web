@@ -1,9 +1,9 @@
 <?php
 
-namespace App\Filament\Resources\Roles;
+namespace App\Filament\Resources\JobLevels;
 
-use App\Filament\Resources\Roles\Pages\ManageRoles;
-use App\Models\Role;
+use App\Filament\Resources\JobLevels\Pages\ManageJobLevels;
+use App\Models\JobLevel;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -16,9 +16,16 @@ use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 
-class RoleResource extends Resource
+class JobLevelResource extends Resource
 {
-    protected static ?string $model = Role::class;
+    protected static ?string $model = JobLevel::class;
+
+    /** URL admin tetap /roles seperti sebelum model diganti nama dari Role. */
+    protected static ?string $slug = 'roles';
+
+    protected static ?string $modelLabel = 'Jabatan';
+
+    protected static ?string $pluralModelLabel = 'Jabatan';
 
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-shield-check';
 
@@ -98,7 +105,7 @@ class RoleResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index' => ManageRoles::route('/'),
+            'index' => ManageJobLevels::route('/'),
         ];
     }
 }

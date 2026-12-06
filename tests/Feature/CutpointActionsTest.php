@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Filament\Resources\Cutpoints\Pages\ManageCutpoints;
-use App\Models\Role;
+use App\Models\JobLevel;
 use App\Models\User;
 use Filament\Actions\CreateAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -29,7 +29,7 @@ class CutpointActionsTest extends TestCase
 
     public function test_create_action_can_be_mounted(): void
     {
-        $adminRole = Role::query()->create(['name' => 'ADMIN']);
+        $adminRole = JobLevel::query()->create(['name' => 'ADMIN']);
         $admin = User::query()->create([
             'nama_lengkap' => 'Admin Test',
             'username' => 'admin-test',

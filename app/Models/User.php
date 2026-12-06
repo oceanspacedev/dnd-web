@@ -139,7 +139,7 @@ class User extends Authenticatable implements FilamentUser, HasName
             return false;
         }
 
-        return Role::query()->whereKey($roleId)->value('name') === self::ROLE_ADMIN;
+        return JobLevel::query()->whereKey($roleId)->value('name') === self::ROLE_ADMIN;
     }
 
     /**
@@ -263,10 +263,10 @@ class User extends Authenticatable implements FilamentUser, HasName
         return $this->belongsTo(Area::class);
     }
 
-    /** @return BelongsTo<Role, $this> */
+    /** @return BelongsTo<JobLevel, $this> */
     public function role(): BelongsTo
     {
-        return $this->belongsTo(Role::class);
+        return $this->belongsTo(JobLevel::class, 'role_id');
     }
 
     /**

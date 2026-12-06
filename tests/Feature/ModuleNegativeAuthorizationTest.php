@@ -6,6 +6,7 @@ use App\Models\Attendance;
 use App\Models\Cutpoint;
 use App\Models\Daily;
 use App\Models\EmployeeReview;
+use App\Models\JobLevel;
 use App\Models\Kpi;
 use App\Models\KpiCategory;
 use App\Models\KpiDescription;
@@ -15,7 +16,6 @@ use App\Models\KpiType;
 use App\Models\Monthly;
 use App\Models\Overopen;
 use App\Models\Request as TodoRequest;
-use App\Models\Role;
 use App\Models\User;
 use App\Models\Weekly;
 use App\Models\WorkJournal;
@@ -49,7 +49,7 @@ class ModuleNegativeAuthorizationTest extends TestCase
         DB::setDefaultConnection('sqlite');
         ApprovalScopeService::clearMemo();
 
-        Schema::create('roles', function (Blueprint $table): void {
+        Schema::create('job_levels', function (Blueprint $table): void {
             $table->id();
             $table->string('name')->unique();
             $table->timestamps();
@@ -344,14 +344,14 @@ class ModuleNegativeAuthorizationTest extends TestCase
         Schema::dropIfExists('kpi_types');
         Schema::dropIfExists('kpi_categories');
         Schema::dropIfExists('users');
-        Schema::dropIfExists('roles');
+        Schema::dropIfExists('job_levels');
 
         parent::tearDown();
     }
 
     public function test_login_route_is_rate_limited_after_five_failed_attempts_per_minute(): void
     {
-        $role = Role::query()->create(['name' => 'STAFF']);
+        $role = JobLevel::query()->create(['name' => 'STAFF']);
         $user = $this->createUser('user-rate', $role);
 
         for ($i = 0; $i < 5; $i++) {
@@ -370,8 +370,8 @@ class ModuleNegativeAuthorizationTest extends TestCase
 
     public function test_activity_endpoints_are_scoped_to_owner_and_approval_scope(): void
     {
-        $managerRole = Role::query()->create(['name' => 'MANAGER']);
-        $staffRole = Role::query()->create(['name' => 'STAFF']);
+        $managerRole = JobLevel::query()->create(['name' => 'MANAGER']);
+        $staffRole = JobLevel::query()->create(['name' => 'STAFF']);
         $manager = $this->createUser('activity-manager', $managerRole);
         $managed = $this->createUser('activity-managed', $staffRole, $manager);
         $outside = $this->createUser('activity-outside', $staffRole);
@@ -450,7 +450,7 @@ class ModuleNegativeAuthorizationTest extends TestCase
 
     public function test_overopen_endpoints_reject_records_outside_the_authenticated_scope(): void
     {
-        $staffRole = Role::query()->create(['name' => 'STAFF']);
+        $staffRole = JobLevel::query()->create(['name' => 'STAFF']);
         $actor = $this->createUser('overopen-actor', $staffRole);
         $outside = $this->createUser('overopen-outside', $staffRole);
 
@@ -485,7 +485,7 @@ class ModuleNegativeAuthorizationTest extends TestCase
 
     public function test_master_data_mutations_are_admin_only(): void
     {
-        $staffRole = Role::query()->create(['name' => 'STAFF']);
+        $staffRole = JobLevel::query()->create(['name' => 'STAFF']);
         $actor = $this->createUser('master-data-actor', $staffRole);
         Sanctum::actingAs($actor);
 
@@ -499,7 +499,7 @@ class ModuleNegativeAuthorizationTest extends TestCase
 
     public function test_kpi_checklist_rejects_a_user_outside_the_approval_scope(): void
     {
-        $staffRole = Role::query()->create(['name' => 'STAFF']);
+        $staffRole = JobLevel::query()->create(['name' => 'STAFF']);
         $actor = $this->createUser('analytics-actor', $staffRole);
         $outside = $this->createUser('analytics-outside', $staffRole);
         Sanctum::actingAs($actor);
@@ -512,7 +512,7 @@ class ModuleNegativeAuthorizationTest extends TestCase
 
     public function test_user_json_import_is_admin_only(): void
     {
-        $staffRole = Role::query()->create(['name' => 'STAFF']);
+        $staffRole = JobLevel::query()->create(['name' => 'STAFF']);
         $actor = $this->createUser('import-actor', $staffRole);
         Sanctum::actingAs($actor);
 
@@ -525,8 +525,8 @@ class ModuleNegativeAuthorizationTest extends TestCase
 
     public function test_kpi_endpoints_reject_unauthorized_regular_staff(): void
     {
-        $staffRole = Role::query()->create(['name' => 'STAFF']);
-        $managerRole = Role::query()->create(['name' => 'MANAGER']);
+        $staffRole = JobLevel::query()->create(['name' => 'STAFF']);
+        $managerRole = JobLevel::query()->create(['name' => 'MANAGER']);
         $actor = $this->createUser('actor-staff', $staffRole);
         $owner = $this->createUser('kpi-owner', $managerRole);
 
@@ -567,8 +567,8 @@ class ModuleNegativeAuthorizationTest extends TestCase
 
     public function test_kpi_scope_blocks_outside_records_and_creation_targets(): void
     {
-        $managerRole = Role::query()->create(['name' => 'MANAGER']);
-        $staffRole = Role::query()->create(['name' => 'STAFF']);
+        $managerRole = JobLevel::query()->create(['name' => 'MANAGER']);
+        $staffRole = JobLevel::query()->create(['name' => 'STAFF']);
         $manager = $this->createUser('kpi-scope-manager', $managerRole);
         $managed = $this->createUser('kpi-scope-managed', $staffRole, $manager);
         $outside = $this->createUser('kpi-scope-outside', $staffRole);
@@ -622,7 +622,7 @@ class ModuleNegativeAuthorizationTest extends TestCase
 
     public function test_attendance_endpoints_reject_unauthorized_regular_staff(): void
     {
-        $staffRole = Role::query()->create(['name' => 'STAFF']);
+        $staffRole = JobLevel::query()->create(['name' => 'STAFF']);
         $actor = $this->createUser('attendance-actor', $staffRole);
         $target = $this->createUser('attendance-target', $staffRole);
 
@@ -651,8 +651,8 @@ class ModuleNegativeAuthorizationTest extends TestCase
 
     public function test_attendance_scope_blocks_outside_records_and_creation_targets(): void
     {
-        $managerRole = Role::query()->create(['name' => 'MANAGER']);
-        $staffRole = Role::query()->create(['name' => 'STAFF']);
+        $managerRole = JobLevel::query()->create(['name' => 'MANAGER']);
+        $staffRole = JobLevel::query()->create(['name' => 'STAFF']);
         $manager = $this->createUser('attendance-scope-manager', $managerRole);
         $managed = $this->createUser('attendance-scope-managed', $staffRole, $manager);
         $outside = $this->createUser('attendance-scope-outside', $staffRole);
@@ -690,8 +690,8 @@ class ModuleNegativeAuthorizationTest extends TestCase
 
     public function test_employee_review_endpoints_reject_unauthorized_regular_staff(): void
     {
-        $staffRole = Role::query()->create(['name' => 'STAFF']);
-        $managerRole = Role::query()->create(['name' => 'COORDINATOR']);
+        $staffRole = JobLevel::query()->create(['name' => 'STAFF']);
+        $managerRole = JobLevel::query()->create(['name' => 'COORDINATOR']);
         $actor = $this->createUser('review-actor', $staffRole);
         $managed = $this->createUser('review-managed', $managerRole);
 
@@ -720,8 +720,8 @@ class ModuleNegativeAuthorizationTest extends TestCase
 
     public function test_employee_review_scope_blocks_outside_records_and_creation_targets(): void
     {
-        $managerRole = Role::query()->create(['name' => 'COORDINATOR']);
-        $staffRole = Role::query()->create(['name' => 'STAFF']);
+        $managerRole = JobLevel::query()->create(['name' => 'COORDINATOR']);
+        $staffRole = JobLevel::query()->create(['name' => 'STAFF']);
         $manager = $this->createUser('review-scope-manager', $managerRole);
         $managed = $this->createUser('review-scope-managed', $staffRole, $manager);
         $outside = $this->createUser('review-scope-outside', $staffRole);
@@ -762,8 +762,8 @@ class ModuleNegativeAuthorizationTest extends TestCase
 
     public function test_cutpoint_endpoints_reject_unauthorized_regular_staff(): void
     {
-        $staffRole = Role::query()->create(['name' => 'STAFF']);
-        $managerRole = Role::query()->create(['name' => 'MANAGER']);
+        $staffRole = JobLevel::query()->create(['name' => 'STAFF']);
+        $managerRole = JobLevel::query()->create(['name' => 'MANAGER']);
         $actor = $this->createUser('cutpoint-actor', $staffRole);
         $target = $this->createUser('cutpoint-target', $managerRole);
 
@@ -790,8 +790,8 @@ class ModuleNegativeAuthorizationTest extends TestCase
 
     public function test_work_journal_record_owner_is_enforced_for_modify_and_view_scope_checks(): void
     {
-        $staffRole = Role::query()->create(['name' => 'STAFF']);
-        $managerRole = Role::query()->create(['name' => 'COORDINATOR']);
+        $staffRole = JobLevel::query()->create(['name' => 'STAFF']);
+        $managerRole = JobLevel::query()->create(['name' => 'COORDINATOR']);
 
         $actor = $this->createUser('journal-actor', $staffRole);
         $other = $this->createUser('journal-other', $managerRole);
@@ -816,7 +816,7 @@ class ModuleNegativeAuthorizationTest extends TestCase
 
     public function test_work_journal_list_and_create_are_scoped_to_the_authenticated_user(): void
     {
-        $staffRole = Role::query()->create(['name' => 'STAFF']);
+        $staffRole = JobLevel::query()->create(['name' => 'STAFF']);
         $actor = $this->createUser('journal-scope-actor', $staffRole);
         $other = $this->createUser('journal-scope-other', $staffRole);
 
@@ -860,8 +860,8 @@ class ModuleNegativeAuthorizationTest extends TestCase
 
     public function test_request_approval_endpoints_reject_unauthorized_staff_outside_scope(): void
     {
-        $staffRole = Role::query()->create(['name' => 'STAFF']);
-        $managerRole = Role::query()->create(['name' => 'MANAGER']);
+        $staffRole = JobLevel::query()->create(['name' => 'STAFF']);
+        $managerRole = JobLevel::query()->create(['name' => 'MANAGER']);
 
         $requester = $this->createUser('requester', $staffRole);
         $owner = $this->createUser('request-owner', $managerRole);
@@ -893,8 +893,8 @@ class ModuleNegativeAuthorizationTest extends TestCase
 
     public function test_request_creation_cannot_impersonate_user_or_approver(): void
     {
-        $staffRole = Role::query()->create(['name' => 'STAFF']);
-        $managerRole = Role::query()->create(['name' => 'MANAGER']);
+        $staffRole = JobLevel::query()->create(['name' => 'STAFF']);
+        $managerRole = JobLevel::query()->create(['name' => 'MANAGER']);
         $manager = $this->createUser('request-create-manager', $managerRole);
         $actor = $this->createUser('request-create-actor', $staffRole, $manager);
         $other = $this->createUser('request-create-other', $staffRole);
@@ -935,7 +935,7 @@ class ModuleNegativeAuthorizationTest extends TestCase
 
     public function test_reminder_endpoints_are_admin_only(): void
     {
-        $staffRole = Role::query()->create(['name' => 'STAFF']);
+        $staffRole = JobLevel::query()->create(['name' => 'STAFF']);
         $actor = $this->createUser('reminder-actor', $staffRole);
         Sanctum::actingAs($actor);
 
@@ -978,12 +978,12 @@ class ModuleNegativeAuthorizationTest extends TestCase
         $this->postJson("/api/v1/reminders/settings/{$setting->id}/toggle")->assertForbidden();
     }
 
-    private function createRole(string $name): Role
+    private function createRole(string $name): JobLevel
     {
-        return Role::query()->create(['name' => $name]);
+        return JobLevel::query()->create(['name' => $name]);
     }
 
-    private function createUser(string $username, Role $role, ?User $approval = null): User
+    private function createUser(string $username, JobLevel $role, ?User $approval = null): User
     {
         return User::query()->create([
             'nama_lengkap' => strtoupper($username),

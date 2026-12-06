@@ -3,7 +3,7 @@
 namespace App\Filament\Resources\Users\Pages;
 
 use App\Filament\Resources\Users\UserResource;
-use App\Models\Role;
+use App\Models\JobLevel;
 use App\Models\User;
 use App\Services\DataAccessService;
 use Filament\Resources\Pages\CreateRecord;
@@ -18,7 +18,7 @@ class CreateUser extends CreateRecord
 
     protected function mutateFormDataBeforeCreate(array $data): array
     {
-        $role = ! empty($data['role_id']) ? Role::find($data['role_id']) : null;
+        $role = ! empty($data['role_id']) ? JobLevel::find($data['role_id']) : null;
         if ($role && $role->requires_approval) {
             $data['approval_id'] = $data['approval_id'] ?? Auth::id();
         } elseif (empty($data['approval_id']) && ! DataAccessService::isAdmin(Auth::user())) {

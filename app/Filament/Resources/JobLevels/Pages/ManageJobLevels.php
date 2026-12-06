@@ -1,14 +1,14 @@
 <?php
 
-namespace App\Filament\Resources\Roles\Pages;
+namespace App\Filament\Resources\JobLevels\Pages;
 
-use App\Filament\Resources\Roles\RoleResource;
+use App\Filament\Resources\JobLevels\JobLevelResource;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ManageRecords;
 
-class ManageRoles extends ManageRecords
+class ManageJobLevels extends ManageRecords
 {
-    protected static string $resource = RoleResource::class;
+    protected static string $resource = JobLevelResource::class;
 
     protected function getHeaderActions(): array
     {

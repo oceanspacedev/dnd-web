@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\Role;
+use App\Models\JobLevel;
 use App\Models\User;
 use App\Support\ObservabilityAccess;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -93,7 +93,7 @@ class ObservabilityAccessTest extends TestCase
 
     private function userWithRole(string $roleName, string $username): User
     {
-        $role = Role::query()->create(['name' => $roleName]);
+        $role = JobLevel::query()->create(['name' => $roleName]);
 
         return User::query()->create([
             'nama_lengkap' => $roleName.' User',

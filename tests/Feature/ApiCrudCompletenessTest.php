@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Area;
 use App\Models\Divisi;
+use App\Models\JobLevel;
 use App\Models\Kpi;
 use App\Models\KpiCategory;
 use App\Models\KpiDescription;
@@ -11,7 +12,6 @@ use App\Models\KpiDetail;
 use App\Models\KpiReminderLog;
 use App\Models\KpiType;
 use App\Models\Position;
-use App\Models\Role;
 use App\Models\TaskCategory;
 use App\Models\TaskStatus;
 use App\Models\User;
@@ -34,9 +34,9 @@ class ApiCrudCompletenessTest extends TestCase
 
     private User $staff;
 
-    private Role $adminRole;
+    private JobLevel $adminRole;
 
-    private Role $staffRole;
+    private JobLevel $staffRole;
 
     private Area $area;
 
@@ -55,9 +55,9 @@ class ApiCrudCompletenessTest extends TestCase
         parent::setUp();
         ApprovalScopeService::clearMemo();
 
-        $this->adminRole = Role::query()->create(['name' => 'ADMIN', 'requires_approval' => false]);
-        $managerRole = Role::query()->create(['name' => 'MANAGER', 'requires_approval' => true]);
-        $this->staffRole = Role::query()->create(['name' => 'STAFF', 'requires_approval' => true]);
+        $this->adminRole = JobLevel::query()->create(['name' => 'ADMIN', 'requires_approval' => false]);
+        $managerRole = JobLevel::query()->create(['name' => 'MANAGER', 'requires_approval' => true]);
+        $this->staffRole = JobLevel::query()->create(['name' => 'STAFF', 'requires_approval' => true]);
 
         $this->area = Area::query()->create(['name' => 'AREA CRUD']);
         $this->divisi = Divisi::query()->create([
@@ -164,7 +164,14 @@ class ApiCrudCompletenessTest extends TestCase
         $this->deleteJson('/api/v1/master/areas/'.$area['id'])->assertOk();
 
         $this->getJson('/api/v1/master/roles')->assertOk();
-        $this->getJson('/api/v1/master/roles/'.$this->adminRole->id)->assertOk();
+        // Kontrak mobile: endpoint dan bentuk JSON tetap `roles` walau tabelnya kini `job_levels`.
+        $this->getJson('/api/v1/master/roles/'.$this->adminRole->id)
+            ->assertOk()
+            ->assertJsonPath('data', [
+                'id' => $this->adminRole->id,
+                'name' => 'ADMIN',
+                'requires_approval' => false,
+            ]);
         $this->getJson('/api/v1/master/task-categories')->assertOk();
         $this->getJson('/api/v1/master/task-statuses')->assertOk();
     }
@@ -184,7 +191,9 @@ class ApiCrudCompletenessTest extends TestCase
         ])->assertCreated()->json('data');
 
         $this->getJson('/api/v1/users')->assertOk()->assertJsonPath('success', true);
-        $this->getJson('/api/v1/users/'.$created['id'])->assertOk();
+        $this->getJson('/api/v1/users/'.$created['id'])
+            ->assertOk()
+            ->assertJsonPath('data.role', ['id' => $this->staffRole->id, 'name' => 'STAFF']);
         $this->getJson('/api/v1/users/supervisors')->assertOk();
 
         $this->putJson('/api/v1/users/'.$created['id'], [
@@ -571,7 +580,7 @@ class ApiCrudCompletenessTest extends TestCase
         $this->deleteJson('/api/v1/journals/'.$journal['id'])->assertOk();
     }
 
-    private function makeUser(string $username, Role $role, ?User $approval = null): User
+    private function makeUser(string $username, JobLevel $role, ?User $approval = null): User
     {
         return User::query()->create([
             'nama_lengkap' => strtoupper($username),

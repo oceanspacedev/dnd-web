@@ -256,7 +256,7 @@
                         Yang tidak bisa dilakukan
                     </h3>
                     <ul class="mt-3 list-disc space-y-2 pl-5 text-sm text-gray-700 dark:text-gray-300">
-                        <li>Membuka menu <strong>Settings</strong> dan <strong>KPI Settings</strong> (Area, Divisi, Role, Aturan Approval, Aturan Penilaian, Komponen Kehadiran, Pengaturan Pengingat KPI, dan master lainnya).</li>
+                        <li>Membuka menu <strong>Settings</strong> dan <strong>KPI Settings</strong> (Area, Divisi, Jabatan, Aturan Approval, Aturan Penilaian, Komponen Kehadiran, Pengaturan Pengingat KPI, dan master lainnya).</li>
                         <li>Memberi Jabatan <strong>ADMIN</strong>, mengubah Akses Data, atau mengelola akun ADMIN. Akun ADMIN tidak tampil di menu Karyawan dan Tim Saya miliknya.</li>
                         <li>Mengubah data milik akun ADMIN lain (KPI, Kehadiran, Penilaian, Cutpoint, Jurnal Harian). Kehadiran, Penilaian, dan Cutpoint miliknya sendiri juga dicatat oleh super admin, sedangkan KPI dan Jurnal Harian miliknya sendiri tetap bisa ia ubah.</li>
                         <li>Memindahkan karyawan ke area di luar cakupannya dari menu <strong>Karyawan</strong>: pilihan field <strong>Area</strong> dibatasi ke area yang diberikan. Pengecualian: di menu <strong>Tim Saya</strong>, anggota tim boleh ditempatkan di area mana pun selama Approval Line-nya tetap admin tersebut atau bawahan langsungnya.</li>

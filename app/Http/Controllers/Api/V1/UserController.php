@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\StoreUserRequest;
 use App\Http\Requests\Api\V1\UpdateUserRequest;
 use App\Http\Resources\Api\V1\UserResource;
-use App\Models\Role;
+use App\Models\JobLevel;
 use App\Models\User;
 use App\Services\ApprovalScopeService;
 use App\Services\DataAccessService;
@@ -506,7 +506,7 @@ class UserController extends Controller
         }
 
         abort_if(
-            Role::query()->whereKey($validated['role_id'])->value('name') === User::ROLE_ADMIN,
+            JobLevel::query()->whereKey($validated['role_id'])->value('name') === User::ROLE_ADMIN,
             403,
             'Hanya admin dengan akses seluruh area yang dapat memberikan role ADMIN.',
         );

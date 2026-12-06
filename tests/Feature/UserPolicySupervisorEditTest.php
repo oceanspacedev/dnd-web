@@ -4,8 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\Area;
 use App\Models\Divisi;
+use App\Models\JobLevel;
 use App\Models\Position;
-use App\Models\Role;
 use App\Models\User;
 use App\Services\ApprovalScopeService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -25,8 +25,8 @@ class UserPolicySupervisorEditTest extends TestCase
     {
         ApprovalScopeService::clearMemo();
 
-        $roleTeamLeader = Role::firstOrCreate(['name' => 'TEAM LEADER']);
-        $roleStaff = Role::firstOrCreate(['name' => 'STAFF']);
+        $roleTeamLeader = JobLevel::firstOrCreate(['name' => 'TEAM LEADER']);
+        $roleStaff = JobLevel::firstOrCreate(['name' => 'STAFF']);
         $area = Area::first() ?? Area::create(['name' => 'Test Area']);
         $divisi = Divisi::first() ?? Divisi::create(['name' => 'Test Divisi', 'area_id' => $area->id]);
         $posSupervisor = Position::firstOrCreate(['name' => 'Lead Developer']);

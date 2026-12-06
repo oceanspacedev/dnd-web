@@ -6,8 +6,8 @@ use App\Filament\Resources\Users\Pages\ListUsers;
 use App\Filament\Resources\Users\UserResource;
 use App\Models\Area;
 use App\Models\Divisi;
+use App\Models\JobLevel;
 use App\Models\Position;
-use App\Models\Role;
 use App\Models\User;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
@@ -42,7 +42,7 @@ class UserBulkUpdatePositionTest extends TestCase
 
     public function test_update_position_bulk_action_updates_records(): void
     {
-        $role = Role::first() ?? Role::create(['name' => 'STAFF']);
+        $role = JobLevel::first() ?? JobLevel::create(['name' => 'STAFF']);
         $area = Area::first() ?? Area::create(['name' => 'Test Area']);
         $divisi = Divisi::first() ?? Divisi::create(['name' => 'Test Divisi', 'area_id' => $area->id]);
         $oldPosition = Position::firstOrCreate(['name' => 'Posisi Lama']);

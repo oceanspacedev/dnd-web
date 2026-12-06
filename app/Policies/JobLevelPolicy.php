@@ -2,16 +2,16 @@
 
 namespace App\Policies;
 
-use App\Models\Role;
+use App\Models\JobLevel;
 use App\Models\User;
 use App\Services\DataAccessService;
 
 /**
- * Role adalah master data lintas badan usaha: hanya super admin
+ * Jabatan (JobLevel, dulu Role) adalah master data lintas badan usaha: hanya super admin
  * (ADMIN dengan akses seluruh badan usaha) yang boleh melihat dan mengelolanya.
- * Nama role menentukan status ADMIN, jadi mengelola role sama dengan memberi hak admin.
+ * Nama jabatan menentukan status ADMIN, jadi mengelola jabatan sama dengan memberi hak admin.
  */
-class RolePolicy
+class JobLevelPolicy
 {
     /**
      * Determine whether the user can view any models.
@@ -24,7 +24,7 @@ class RolePolicy
     /**
      * Determine whether the user can view the model.
      */
-    public function view(User $user, Role $role): bool
+    public function view(User $user, JobLevel $role): bool
     {
         return $this->canManage($user);
     }
@@ -40,7 +40,7 @@ class RolePolicy
     /**
      * Determine whether the user can update the model.
      */
-    public function update(User $user, Role $role): bool
+    public function update(User $user, JobLevel $role): bool
     {
         return $this->canManage($user);
     }
@@ -48,7 +48,7 @@ class RolePolicy
     /**
      * Determine whether the user can delete the model.
      */
-    public function delete(User $user, Role $role): bool
+    public function delete(User $user, JobLevel $role): bool
     {
         return $this->canManage($user);
     }
@@ -64,7 +64,7 @@ class RolePolicy
     /**
      * Determine whether the user can restore the model.
      */
-    public function restore(User $user, Role $role): bool
+    public function restore(User $user, JobLevel $role): bool
     {
         return $this->canManage($user);
     }
@@ -80,7 +80,7 @@ class RolePolicy
     /**
      * Determine whether the user can permanently delete the model.
      */
-    public function forceDelete(User $user, Role $role): bool
+    public function forceDelete(User $user, JobLevel $role): bool
     {
         return $this->canManage($user);
     }

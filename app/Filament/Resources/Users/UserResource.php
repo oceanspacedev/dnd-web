@@ -10,9 +10,9 @@ use App\Jobs\SendKpiReminderEmailJob;
 use App\Jobs\SendKpiReminderWhatsAppJob;
 use App\Models\Area;
 use App\Models\Divisi;
+use App\Models\JobLevel;
 use App\Models\KpiReminderSetting;
 use App\Models\Position;
-use App\Models\Role;
 use App\Models\User;
 use App\Policies\AttendancePolicy;
 use App\Policies\UserPolicy;
@@ -418,7 +418,7 @@ class UserResource extends Resource
                                 if (! $roleId) {
                                     return false;
                                 }
-                                $role = Role::find($roleId);
+                                $role = JobLevel::find($roleId);
 
                                 return (bool) ($role?->requires_approval);
                             })

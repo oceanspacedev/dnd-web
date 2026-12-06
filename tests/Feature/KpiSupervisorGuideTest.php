@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\KpiSupervisorGuide;
-use App\Models\Role;
+use App\Models\JobLevel;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Features\SupportTesting\Testable;
@@ -115,7 +115,7 @@ class KpiSupervisorGuideTest extends TestCase
 
     private function renderGuide(): Testable
     {
-        $adminRole = Role::query()->create(['name' => 'ADMIN']);
+        $adminRole = JobLevel::query()->create(['name' => 'ADMIN']);
         $admin = User::query()->create([
             'nama_lengkap' => 'Admin Test',
             'username' => 'adm_'.uniqid(),

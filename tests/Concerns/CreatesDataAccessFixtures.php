@@ -4,7 +4,7 @@ namespace Tests\Concerns;
 
 use App\Models\Area;
 use App\Models\Divisi;
-use App\Models\Role;
+use App\Models\JobLevel;
 use App\Models\User;
 use App\Services\ApprovalResolverService;
 use App\Services\ApprovalScopeService;
@@ -18,7 +18,7 @@ use App\Services\ScoringRuleService;
  */
 trait CreatesDataAccessFixtures
 {
-    /** @var array<string, Role> */
+    /** @var array<string, JobLevel> */
     protected array $fixtureRoles = [];
 
     /** @var array<string, Divisi> */
@@ -32,7 +32,7 @@ trait CreatesDataAccessFixtures
         ScoringRuleService::clearMemo();
     }
 
-    protected function fixtureRole(string $name): Role
+    protected function fixtureRole(string $name): JobLevel
     {
         $levels = [
             'ADMIN' => 100,
@@ -44,7 +44,7 @@ trait CreatesDataAccessFixtures
             'STAFF' => 10,
         ];
 
-        return $this->fixtureRoles[$name] ??= Role::query()->firstOrCreate(
+        return $this->fixtureRoles[$name] ??= JobLevel::query()->firstOrCreate(
             ['name' => $name],
             ['level' => $levels[$name] ?? 10],
         );

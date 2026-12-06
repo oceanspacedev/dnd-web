@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests\Api\V1;
 
-use App\Models\Role;
+use App\Models\JobLevel;
 use App\Models\User;
 use App\Policies\AttendancePolicy;
 use App\Services\DataAccessService;
@@ -43,7 +43,7 @@ class StoreUserRequest extends FormRequest
                 Rule::unique('users', 'no_hp'),
             ],
             'employee_id' => ['nullable', 'string', 'max:100', 'unique:users,employee_id'],
-            'role_id' => ['required', 'exists:roles,id'],
+            'role_id' => ['required', 'exists:job_levels,id'],
             // Admin badan usaha hanya boleh menambah karyawan di badan usaha yang diizinkan.
             'area_id' => $isScopedAdmin
                 ? ['bail', 'required', 'exists:areas,id', $this->areaWithinScope()]
@@ -137,7 +137,7 @@ class StoreUserRequest extends FormRequest
         $roleId = $this->input('role_id');
 
         return is_scalar($roleId)
-            && Role::query()->whereKey($roleId)->value('name') === User::ROLE_ADMIN;
+            && JobLevel::query()->whereKey($roleId)->value('name') === User::ROLE_ADMIN;
     }
 
     private function areaWithinScope(): Closure

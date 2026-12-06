@@ -2,37 +2,45 @@
 
 namespace Database\Seeders;
 
-use App\Models\Role;
+use App\Models\JobLevel;
 use Illuminate\Database\Seeder;
 
-class RoleSeeder extends Seeder
+class JobLevelSeeder extends Seeder
 {
     /**
-     * Run the database seeds.
+     * Urutan baris menentukan id yang dipakai UserSeeder, jadi jangan diubah.
+     * Level mengikuti grade bawaan di migrasi 2026_10_01_120000.
      */
     public function run(): void
     {
-        Role::insert([
+        JobLevel::insert([
             [
                 'name' => 'ADMIN',
+                'level' => 100,
             ],
             [
                 'name' => 'STAFF',
+                'level' => 10,
             ],
             [
                 'name' => 'TEAM LEADER',
+                'level' => 20,
             ],
             [
                 'name' => 'COORDINATOR',
+                'level' => 30,
             ],
             [
                 'name' => 'MANAGER',
+                'level' => 40,
             ],
             [
                 'name' => 'CHIEF',
+                'level' => 50,
             ],
             [
                 'name' => 'BOD',
+                'level' => 60,
             ],
         ]);
     }

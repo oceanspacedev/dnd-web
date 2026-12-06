@@ -4,7 +4,7 @@ namespace Tests\Feature;
 
 use App\Filament\Auth\Pages\PhoneLogin;
 use App\Filament\Resources\Users\UserResource;
-use App\Models\Role;
+use App\Models\JobLevel;
 use App\Models\User;
 use App\Models\WhatsappOtp;
 use App\Services\WhatsAppOtpNotificationService;
@@ -377,7 +377,7 @@ class PhoneOtpLoginTest extends TestCase
 
     public function test_only_an_admin_can_change_no_hp_through_the_user_form(): void
     {
-        $managerRole = Role::query()->create(['name' => 'MANAGER']);
+        $managerRole = JobLevel::query()->create(['name' => 'MANAGER']);
         $manager = $this->createUser([
             'username' => 'manager',
             'role_id' => $managerRole->id,
@@ -391,7 +391,7 @@ class PhoneOtpLoginTest extends TestCase
         $this->assertArrayNotHasKey('no_hp', $managerPayload);
 
         Auth::logout();
-        $adminRole = Role::query()->create(['name' => 'ADMIN']);
+        $adminRole = JobLevel::query()->create(['name' => 'ADMIN']);
         $admin = $this->createUser([
             'username' => 'admin',
             'role_id' => $adminRole->id,
@@ -408,8 +408,8 @@ class PhoneOtpLoginTest extends TestCase
 
     public function test_a_non_admin_cannot_assign_the_admin_role_through_the_user_form(): void
     {
-        $managerRole = Role::query()->create(['name' => 'MANAGER']);
-        $adminRole = Role::query()->create(['name' => 'ADMIN']);
+        $managerRole = JobLevel::query()->create(['name' => 'MANAGER']);
+        $adminRole = JobLevel::query()->create(['name' => 'ADMIN']);
         $manager = $this->createUser([
             'username' => 'manager-role-guard',
             'role_id' => $managerRole->id,
@@ -466,7 +466,7 @@ class PhoneOtpLoginTest extends TestCase
 
     private function createUser(array $overrides = []): User
     {
-        $role = Role::query()->firstOrCreate(['name' => 'STAFF']);
+        $role = JobLevel::query()->firstOrCreate(['name' => 'STAFF']);
 
         return User::query()->create(array_merge([
             'nama_lengkap' => 'DnD User',
@@ -498,7 +498,7 @@ class PhoneOtpLoginTest extends TestCase
 
     private function createSchema(): void
     {
-        Schema::create('roles', function (Blueprint $table): void {
+        Schema::create('job_levels', function (Blueprint $table): void {
             $table->id();
             $table->string('name');
             $table->timestamps();

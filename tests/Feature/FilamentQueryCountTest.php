@@ -16,6 +16,7 @@ use App\Filament\Resources\Divisis\Pages\ManageDivisis;
 use App\Filament\Resources\EmployeeReviews\Pages\CreateEmployeeReview;
 use App\Filament\Resources\EmployeeReviews\Pages\EditEmployeeReview;
 use App\Filament\Resources\EmployeeReviews\Pages\ListEmployeeReviews;
+use App\Filament\Resources\JobLevels\Pages\ManageJobLevels;
 use App\Filament\Resources\KpiCategories\Pages\ManageKpiCategories;
 use App\Filament\Resources\KpiDescriptions\Pages\ManageKpiDescriptions;
 use App\Filament\Resources\KpiReminderSettings\Pages\ListKpiReminderSettings;
@@ -23,7 +24,6 @@ use App\Filament\Resources\Kpis\Pages\CreateKpi;
 use App\Filament\Resources\Kpis\Pages\EditKpi;
 use App\Filament\Resources\Kpis\Pages\ListKpis;
 use App\Filament\Resources\Positions\Pages\ManagePositions;
-use App\Filament\Resources\Roles\Pages\ManageRoles;
 use App\Filament\Resources\ScoringRules\Pages\CreateScoringRule;
 use App\Filament\Resources\ScoringRules\Pages\EditScoringRule;
 use App\Filament\Resources\ScoringRules\Pages\ListScoringRules;
@@ -42,13 +42,13 @@ use App\Models\AttendanceComponent;
 use App\Models\Cutpoint;
 use App\Models\Divisi;
 use App\Models\EmployeeReview;
+use App\Models\JobLevel;
 use App\Models\Kpi;
 use App\Models\KpiCategory;
 use App\Models\KpiDescription;
 use App\Models\KpiReminderSetting;
 use App\Models\KpiType;
 use App\Models\Position;
-use App\Models\Role;
 use App\Models\ScoringRule;
 use App\Models\User;
 use App\Models\WorkJournal;
@@ -98,7 +98,7 @@ class FilamentQueryCountTest extends TestCase
         ManageAreas::class,
         ManageDivisis::class,
         ManagePositions::class,
-        ManageRoles::class,
+        ManageJobLevels::class,
         ManageApprovalRules::class,
         ListKpiReminderSettings::class,
         ListScoringRules::class,
@@ -495,7 +495,7 @@ class FilamentQueryCountTest extends TestCase
 
             $area = Area::query()->create(['name' => "AREA {$k}"]);
             $position = Position::query()->create(['name' => "POSISI {$k}"]);
-            $role = Role::query()->create(['name' => "ROLE {$k}", 'level' => 5, 'requires_approval' => true]);
+            $role = JobLevel::query()->create(['name' => "ROLE {$k}", 'level' => 5, 'requires_approval' => true]);
             $staff = $this->fixtureUser("staff_{$k}", 'STAFF', $this->uls, $this->actors['manager'], [
                 'position_id' => $position->id,
                 'employee_id' => "EMP{$k}",

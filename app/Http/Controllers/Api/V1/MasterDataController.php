@@ -9,8 +9,8 @@ use App\Http\Resources\Api\V1\PositionResource;
 use App\Http\Resources\Api\V1\RoleResource;
 use App\Models\Area;
 use App\Models\Divisi;
+use App\Models\JobLevel;
 use App\Models\Position;
-use App\Models\Role;
 use App\Models\TaskCategory;
 use App\Models\TaskStatus;
 use Illuminate\Http\JsonResponse;
@@ -431,7 +431,7 @@ class MasterDataController extends Controller
      */
     public function roles(): JsonResponse
     {
-        $roles = Role::orderBy('id')->get();
+        $roles = JobLevel::orderBy('id')->get();
 
         return response()->json([
             'success' => true,
@@ -448,7 +448,7 @@ class MasterDataController extends Controller
      */
     public function showRole(int $id): JsonResponse
     {
-        $role = Role::find($id);
+        $role = JobLevel::find($id);
 
         if (! $role) {
             return response()->json([

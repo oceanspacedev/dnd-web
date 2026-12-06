@@ -90,14 +90,16 @@ Ketersediaan modul pada setiap surface saat ini:
 
 Role awal dari seeder adalah `ADMIN`, `STAFF`, `TEAM LEADER`, `COORDINATOR`, `MANAGER`, `CHIEF`, dan `BOD`.
 
+"Role" di aplikasi ini adalah **Jabatan**: tabel `job_levels` (dulu `roles`), model `App\Models\JobLevel`, menu **Settings > Jabatan** (`/admin/roles`). Kolom `users.role_id`, relasi `User::role()`, dan field API `role{id,name}` / `role_id` sengaja tetap memakai nama lama.
+
 ### Model hierarchy
 
 - `users.approval_id` menunjuk user yang menjadi atasan/approver.
 - Scope yang dikelola atasan terdiri dari **bawahan langsung dan satu tingkat di bawahnya**. Scope tidak dihitung rekursif tanpa batas.
-- `roles.level` adalah label grade jabatan (Staff=10, TL=20, SPV/Coord=30, Manager=40, Chief=50, BOD=60, Admin=100). Level tidak memilih atasan dan tidak mengubah scope approval.
+- `job_levels.level` adalah label grade jabatan (Staff=10, TL=20, SPV/Coord=30, Manager=40, Chief=50, BOD=60, Admin=100). Level tidak memilih atasan dan tidak mengubah scope approval.
 - `divisis.manager_id` mendefinisikan Kepala Divisi / Manager default untuk setiap divisi.
 - `approval_rules` (Matriks Aturan Approval) dan [`app/Services/ApprovalResolverService.php`](app/Services/ApprovalResolverService.php) menyarankan Approval Line dari kombinasi Area, Divisi, Posisi, dan Role. Aturan tanpa kriteria diabaikan. Jika beberapa aturan cocok, aturan dengan lebih banyak kriteria menang; bila jumlah kriteria sama, prioritas tertinggi menang; bila masih sama, aturan dengan id lebih kecil dipakai. Kandidat yang membentuk siklus approval dilewati.
-- `roles.requires_approval` menentukan apakah form user wajib meminta atasan.
+- `job_levels.requires_approval` menentukan apakah form user wajib meminta atasan.
 - `requires_approval` bukan pemberi permission. Hak akses tetap ditentukan oleh policy dan query setiap resource.
 
 ### Akses efektif panel web

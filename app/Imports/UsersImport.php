@@ -4,8 +4,8 @@ namespace App\Imports;
 
 use App\Models\Area;
 use App\Models\Divisi;
+use App\Models\JobLevel;
 use App\Models\Position;
-use App\Models\Role;
 use App\Models\User;
 use App\Services\DataAccessService;
 use Exception;
@@ -105,7 +105,7 @@ class UsersImport implements ToModel, WithHeadingRow
             // Role lookup (case-insensitive & whitespace tolerant)
             $role = null;
             if ($roleInput !== '') {
-                $role = Role::whereRaw('LOWER(name) = ?', [strtolower($roleInput)])
+                $role = JobLevel::whereRaw('LOWER(name) = ?', [strtolower($roleInput)])
                     ->orWhereRaw('LOWER(REPLACE(name, " ", "")) = ?', [strtolower(preg_replace('/\s+/', '', $roleInput))])
                     ->first();
             }
@@ -411,7 +411,7 @@ class UsersImport implements ToModel, WithHeadingRow
      * memberi role ADMIN / akses seluruh badan usaha atau membuka pengaturan penilaian). Baris lain tetap diproses,
      * jadi file yang menurunkan semua super admin tetap menyisakan satu.
      */
-    protected function ensureAnotherGlobalAdminRemains(User $user, Role $role): void
+    protected function ensureAnotherGlobalAdminRemains(User $user, JobLevel $role): void
     {
         // Nilai yang tersimpan, bukan relasi role yang mungkin sudah dimuat.
         $isGlobalAdmin = User::isAdminRoleId($user->getOriginal('role_id'))

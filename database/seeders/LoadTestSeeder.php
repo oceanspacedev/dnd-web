@@ -6,12 +6,12 @@ use App\Models\Attendance;
 use App\Models\Daily;
 use App\Models\Divisi;
 use App\Models\EmployeeReview;
+use App\Models\JobLevel;
 use App\Models\Kpi;
 use App\Models\KpiCategory;
 use App\Models\KpiDescription;
 use App\Models\KpiDetail;
 use App\Models\KpiType;
-use App\Models\Role;
 use App\Models\User;
 use App\Models\WorkJournal;
 use App\Services\ScoringRuleService;
@@ -24,18 +24,18 @@ class LoadTestSeeder extends Seeder
 {
     public function run(): void
     {
-        if (Role::query()->count() === 0) {
+        if (JobLevel::query()->count() === 0) {
             $this->call([
-                RoleSeeder::class,
+                JobLevelSeeder::class,
                 AreaSeeder::class,
                 DivisiSeeder::class,
             ]);
         }
 
         $password = Hash::make('complete123');
-        $staffRoleId = (int) Role::query()->where('name', 'STAFF')->value('id');
-        $managerRoleId = (int) Role::query()->where('name', 'MANAGER')->value('id');
-        $adminRoleId = (int) Role::query()->where('name', 'ADMIN')->value('id');
+        $staffRoleId = (int) JobLevel::query()->where('name', 'STAFF')->value('id');
+        $managerRoleId = (int) JobLevel::query()->where('name', 'MANAGER')->value('id');
+        $adminRoleId = (int) JobLevel::query()->where('name', 'ADMIN')->value('id');
         $divisions = Divisi::query()->get(['id', 'area_id']);
 
         if ($divisions->isEmpty() || $staffRoleId === 0 || $adminRoleId === 0) {

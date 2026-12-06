@@ -392,9 +392,9 @@ class DataAccessService
 
         $actorId = (int) $actor->getKey();
         $adminIds = DB::table('users')
-            ->join('roles', 'roles.id', '=', 'users.role_id')
+            ->join('job_levels', 'job_levels.id', '=', 'users.role_id')
             ->whereIn('users.id', $ids)
-            ->where('roles.name', User::ROLE_ADMIN)
+            ->where('job_levels.name', User::ROLE_ADMIN)
             ->pluck('users.id')
             ->map(static fn ($id): int => (int) $id)
             ->all();
@@ -497,9 +497,9 @@ class DataAccessService
         }
 
         return $this->userAdminMemo[$userId] = DB::table('users')
-            ->join('roles', 'roles.id', '=', 'users.role_id')
+            ->join('job_levels', 'job_levels.id', '=', 'users.role_id')
             ->where('users.id', $userId)
-            ->value('roles.name') === User::ROLE_ADMIN;
+            ->value('job_levels.name') === User::ROLE_ADMIN;
     }
 
     private function areaIdOfUser(int $userId): ?int

@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests\Api\V1;
 
-use App\Models\Role;
+use App\Models\JobLevel;
 use App\Models\User;
 use App\Policies\AttendancePolicy;
 use App\Services\DataAccessService;
@@ -77,7 +77,7 @@ class UpdateUserRequest extends FormRequest
                 Rule::unique('users', 'no_hp')->ignore($userId),
             ],
             'employee_id' => ['nullable', 'string', 'max:100', Rule::unique('users', 'employee_id')->ignore($userId)],
-            'role_id' => ['bail', 'sometimes', 'required', 'exists:roles,id', $this->keepsLastGlobalAdmin()],
+            'role_id' => ['bail', 'sometimes', 'required', 'exists:job_levels,id', $this->keepsLastGlobalAdmin()],
             // Admin badan usaha tidak boleh memindahkan karyawan ke badan usaha di luar aksesnya.
             'area_id' => $isScopedAdmin
                 ? ['bail', 'sometimes', 'required', 'exists:areas,id', $this->areaWithinScope()]
@@ -185,7 +185,7 @@ class UpdateUserRequest extends FormRequest
         $roleId = $this->input('role_id', $this->targetUser()?->role_id);
 
         return is_scalar($roleId)
-            && Role::query()->whereKey($roleId)->value('name') === User::ROLE_ADMIN;
+            && JobLevel::query()->whereKey($roleId)->value('name') === User::ROLE_ADMIN;
     }
 
     private function areaWithinScope(): Closure
@@ -317,7 +317,7 @@ class UpdateUserRequest extends FormRequest
                 return;
             }
 
-            if (is_scalar($value) && Role::query()->whereKey($value)->value('name') === User::ROLE_ADMIN) {
+            if (is_scalar($value) && JobLevel::query()->whereKey($value)->value('name') === User::ROLE_ADMIN) {
                 return;
             }
 

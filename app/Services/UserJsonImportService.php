@@ -4,8 +4,8 @@ namespace App\Services;
 
 use App\Models\Area;
 use App\Models\Divisi;
+use App\Models\JobLevel;
 use App\Models\Position;
-use App\Models\Role;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -463,7 +463,7 @@ class UserJsonImportService
 
         $positionIds = static::matchingMasterIds(Position::query(), $positionName);
         // Akun ADMIN tidak pernah dijadikan pola user baru (role ADMIN hanya diberikan manual oleh super admin).
-        $adminRoleIds = Role::query()
+        $adminRoleIds = JobLevel::query()
             ->whereRaw('LOWER(TRIM(name)) = ?', [strtolower(User::ROLE_ADMIN)])
             ->pluck('id');
 
