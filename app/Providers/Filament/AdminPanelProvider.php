@@ -45,9 +45,10 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\\Filament\\Widgets')
             ->widgets([])
+            // Tautan Horizon dan Log Viewer di footer sidebar Mekaya (hanya untuk yang berhak, lihat ObservabilityAccess).
             ->renderHook(
                 PanelsRenderHook::SIDEBAR_FOOTER,
-                fn () => view('filament.partials.sidebar-observability'),
+                fn () => view('filament.observability-sidebar-footer'),
             )
             ->middleware([
                 EncryptCookies::class,

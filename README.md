@@ -510,6 +510,8 @@ php artisan horizon
 
 Sebagai alternatif, `composer run dev` menjalankan server Laravel, Horizon, Pail (log di terminal), dan Vite bersama-sama.
 
+Horizon (`/horizon`) dan Log Viewer (`/log-viewer`) hanya untuk akun dengan jangkauan data penuh (super admin: `ADMIN` dengan akses seluruh badan usaha), termasuk unduh dan hapus log; permission `View:Horizon` / `View:LogViewer` / `Download:LogViewer` / `Delete:LogViewer` baru ikut diperiksa setelah Shield dipasang di Fase 5. Tautan keduanya ada di bagian bawah sidebar panel `/admin` dan hanya tampil bagi akun yang berhak.
+
 ## API dan dokumentasi
 
 Base URL API:

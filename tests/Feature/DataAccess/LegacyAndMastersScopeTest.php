@@ -643,15 +643,27 @@ class LegacyAndMastersScopeTest extends TestCase
         $this->assertFalse(Gate::forUser($this->scopedAdmin)->allows('viewLogViewer'));
         $this->assertFalse(Gate::forUser($this->scopedAdmin)->allows('downloadLogFile'));
 
-        $this->actingAs($this->scopedAdmin);
-        $rendered = view('filament.partials.sidebar-observability')->render();
-        $this->assertStringNotContainsString('/horizon', $rendered);
-        $this->assertStringNotContainsString('/log-viewer', $rendered);
+        foreach (['downloadLogFile', 'downloadLogFolder', 'deleteLogFile', 'deleteLogFolder'] as $ability) {
+            $this->assertTrue(Gate::forUser($this->superAdmin)->allows($ability), $ability);
+            $this->assertFalse(Gate::forUser($this->scopedAdmin)->allows($ability), $ability);
+        }
 
-        $this->actingAs($this->superAdmin);
-        $rendered = view('filament.partials.sidebar-observability')->render();
-        $this->assertStringContainsString('/horizon', $rendered);
-        $this->assertStringContainsString('/log-viewer', $rendered);
+        $horizon = 'href="'.url('/horizon').'"';
+        $logViewer = 'href="'.url('/log-viewer').'"';
+
+        $this->actingAs($this->scopedAdmin)->get('/horizon')->assertForbidden();
+        $this->actingAs($this->scopedAdmin)
+            ->get('/admin')
+            ->assertOk()
+            ->assertDontSee($horizon, false)
+            ->assertDontSee($logViewer, false);
+
+        $this->actingAs($this->superAdmin)->get('/horizon')->assertOk();
+        $this->actingAs($this->superAdmin)
+            ->get('/admin')
+            ->assertOk()
+            ->assertSee($horizon, false)
+            ->assertSee($logViewer, false);
     }
 
     // ==========================================

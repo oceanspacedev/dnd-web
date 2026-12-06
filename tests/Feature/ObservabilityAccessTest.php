@@ -22,33 +22,73 @@ class ObservabilityAccessTest extends TestCase
         $this->assertTrue(Gate::has('viewHorizon'));
     }
 
-    public function test_sidebar_observability_renders_for_admin(): void
+    public function test_filament_items_are_horizon_and_log_viewer_without_nav_group(): void
     {
-        $admin = $this->userWithRole('ADMIN', 'admin-obs');
+        $items = ObservabilityAccess::filamentNavigationItems();
 
-        $this->actingAs($admin);
-
-        $rendered = view('filament.partials.sidebar-observability')->render();
-
-        $this->assertStringNotContainsString('Observability', $rendered);
-        $this->assertStringContainsString('Horizon', $rendered);
-        $this->assertStringContainsString('/horizon', $rendered);
-        $this->assertStringContainsString('Log Viewer', $rendered);
-        $this->assertStringContainsString('/log-viewer', $rendered);
+        $this->assertCount(2, $items);
+        $this->assertSame('Horizon', $items[0]->getLabel());
+        $this->assertSame('Log Viewer', $items[1]->getLabel());
+        $this->assertNull($items[0]->getGroup());
+        $this->assertNull($items[1]->getGroup());
+        $this->assertStringContainsString('/horizon', $items[0]->getUrl());
+        $this->assertStringContainsString('/log-viewer', $items[1]->getUrl());
     }
 
-    public function test_sidebar_observability_hidden_for_non_admin_and_guests(): void
+    public function test_permission_names_match_the_shared_standard(): void
     {
+        $this->assertSame(
+            ['View:Horizon', 'View:LogViewer', 'Download:LogViewer', 'Delete:LogViewer'],
+            array_keys(ObservabilityAccess::shieldPermissions()),
+        );
+    }
+
+    public function test_global_admin_can_use_every_tool_and_others_none(): void
+    {
+        $admin = $this->userWithRole('ADMIN', 'admin-obs');
         $staff = $this->userWithRole('STAFF', 'staff-obs');
 
-        $this->actingAs($staff);
-        $this->assertStringNotContainsString('/horizon', view('filament.partials.sidebar-observability')->render());
-        $this->assertStringNotContainsString('/log-viewer', view('filament.partials.sidebar-observability')->render());
+        $this->assertTrue(ObservabilityAccess::allowed($admin));
+        $this->assertTrue(ObservabilityAccess::canViewHorizon($admin));
+        $this->assertTrue(ObservabilityAccess::canViewLogViewer($admin));
+        $this->assertTrue(ObservabilityAccess::canDownloadLogs($admin));
+        $this->assertTrue(ObservabilityAccess::canDeleteLogs($admin));
 
-        auth()->logout();
-        $this->assertStringNotContainsString('/horizon', view('filament.partials.sidebar-observability')->render());
-        $this->assertStringNotContainsString('/log-viewer', view('filament.partials.sidebar-observability')->render());
-        $this->assertStringNotContainsString('Observability', view('filament.partials.sidebar-observability')->render());
+        $this->assertFalse(ObservabilityAccess::allowed($staff));
+        $this->assertFalse(ObservabilityAccess::canDownloadLogs($staff));
+        $this->assertFalse(ObservabilityAccess::canDeleteLogs($staff));
+
+        foreach (['viewHorizon', 'viewLogViewer', 'downloadLogFile', 'downloadLogFolder', 'deleteLogFile', 'deleteLogFolder'] as $ability) {
+            $this->assertTrue(Gate::forUser($admin)->allows($ability), $ability);
+            $this->assertFalse(Gate::forUser($staff)->allows($ability), $ability);
+        }
+    }
+
+    public function test_horizon_over_http_follows_global_data_access(): void
+    {
+        $this->get('/horizon')->assertForbidden();
+
+        $this->actingAs($this->userWithRole('ADMIN', 'admin-obs'))->get('/horizon')->assertOk();
+        $this->actingAs($this->userWithRole('STAFF', 'staff-obs'))->get('/horizon')->assertForbidden();
+    }
+
+    public function test_admin_sidebar_footer_shows_links_only_to_allowed_users(): void
+    {
+        $horizon = 'href="'.url('/horizon').'"';
+        $logViewer = 'href="'.url('/log-viewer').'"';
+
+        $this->actingAs($this->userWithRole('ADMIN', 'admin-obs'))
+            ->get('/admin')
+            ->assertOk()
+            ->assertSee($horizon, false)
+            ->assertSee($logViewer, false)
+            ->assertDontSee('Observability');
+
+        $this->actingAs($this->userWithRole('STAFF', 'staff-obs'))
+            ->get('/admin')
+            ->assertOk()
+            ->assertDontSee($horizon, false)
+            ->assertDontSee($logViewer, false);
     }
 
     private function userWithRole(string $roleName, string $username): User
