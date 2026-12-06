@@ -9,6 +9,7 @@ use App\Filament\Resources\Users\Pages\ListUsers;
 use App\Filament\Resources\Users\UserResource;
 use App\Models\Area;
 use App\Models\User;
+use App\Policies\AttendancePolicy;
 use App\Services\AccessRoleService;
 use App\Services\DataAccessService;
 use App\Support\AuditedImpersonateManager;
@@ -215,6 +216,9 @@ class UserImpersonationTest extends TestCase
 
         // User khusus kehadiran menjangkau data kehadiran seluruh badan usaha.
         $attendance = $this->fixtureUser('darkini', 'STAFF', $this->home);
+        $this->assertTrue(DataAccessService::coversReachOf($scoped, $attendance), 'Username saja tidak memberi jangkauan.');
+        $this->fixtureDirectPermission($attendance, AttendancePolicy::MANAGE_ALL_PERMISSION);
+        $attendance = $attendance->fresh();
         $this->assertFalse(DataAccessService::coversReachOf($scoped, $attendance));
         $this->assertFalse($attendance->canBeImpersonated());
 

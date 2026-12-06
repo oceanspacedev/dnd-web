@@ -187,6 +187,9 @@ class DataAccessGuideTest extends TestCase
             ->assertSee('Jabatan dan Peran (Khusus Super Admin)')
             ->assertSee('Masuk sebagai akun lain')
             ->assertSee('Lihat Horizon (termasuk retry job)')
+            ->assertSee('Kelola kehadiran seluruh karyawan')
+            ->assertSee('Kelola potongan poin tim')
+            ->assertSee('Izin master data')
             ->assertDontSee('Minimal harus ada satu super admin')
             ->assertDontSee('Buka Menu Tim Saya')
             // SOP 1: ADMIN baru gagal tertutup ke badan usaha sendiri; super admin hanya dengan konfirmasi.

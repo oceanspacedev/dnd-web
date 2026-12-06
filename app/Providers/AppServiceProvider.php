@@ -109,7 +109,8 @@ class AppServiceProvider extends ServiceProvider
 
     /**
      * Shield + spatie. Hak akses tetap dari DataAccessService; role spatie hanya proyeksinya. Permission
-     * hanya menambah syarat untuk Horizon, Log Viewer, dan "Masuk sebagai" (config/filament-shield.php).
+     * menambah syarat untuk Horizon, Log Viewer, "Masuk sebagai", dan menulis master data, serta memberi dua
+     * akses khusus (kehadiran seluruh karyawan, potongan poin tim); daftarnya di config/filament-shield.php.
      */
     protected function registerAccessRoles(): void
     {

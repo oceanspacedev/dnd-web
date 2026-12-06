@@ -5,8 +5,11 @@ namespace Tests\Feature\AccessRoles;
 use App\Models\AttendanceComponent;
 use App\Models\ScoringRule;
 use App\Models\User;
+use App\Policies\AttendancePolicy;
+use App\Policies\CutpointPolicy;
 use App\Services\AccessRoleService;
 use App\Services\DataAccessService;
+use App\Support\MasterDataPermissions;
 use App\Support\ObservabilityAccess;
 use BezhanSalleh\FilamentShield\Facades\FilamentShield;
 use BezhanSalleh\FilamentShield\Resources\Roles\Pages\EditRole;
@@ -14,6 +17,7 @@ use Filament\Facades\Filament;
 use FilesystemIterator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Livewire;
 use RecursiveDirectoryIterator;
@@ -35,7 +39,26 @@ class ShieldPermissionCatalogTest extends TestCase
     use CreatesDataAccessFixtures;
     use RefreshDatabase;
 
-    private const CATALOG = ['View:Horizon', 'View:LogViewer', 'Download:LogViewer', 'Delete:LogViewer', 'Impersonate:User'];
+    /** Lima permission keamanan: hanya berlaku bagi akun dengan jangkauan data penuh. */
+    public const SECURITY = ['View:Horizon', 'View:LogViewer', 'Download:LogViewer', 'Delete:LogViewer', 'Impersonate:User'];
+
+    /** Akses khusus yang dulu melekat pada username 'darkini' dan user id 3. */
+    public const SPECIAL = ['ManageAll:Attendance', 'ManageTeam:Cutpoint'];
+
+    public const MASTER_DATA = [
+        'Create:ApprovalRule', 'Update:ApprovalRule', 'Delete:ApprovalRule',
+        'Create:Area', 'Update:Area', 'Delete:Area',
+        'Create:AttendanceComponent', 'Update:AttendanceComponent', 'Delete:AttendanceComponent',
+        'Create:Divisi', 'Update:Divisi', 'Delete:Divisi',
+        'Create:JobLevel', 'Update:JobLevel', 'Delete:JobLevel',
+        'Create:KpiCategory', 'Update:KpiCategory', 'Delete:KpiCategory',
+        'Create:KpiDescription', 'Update:KpiDescription', 'Delete:KpiDescription',
+        'Create:Position', 'Update:Position', 'Delete:Position',
+        'Create:ScoringRule', 'Update:ScoringRule', 'Delete:ScoringRule',
+    ];
+
+    /** Urutan halaman Peran: resource master data, lalu permission custom. */
+    public const CATALOG = [...self::MASTER_DATA, ...self::SECURITY, ...self::SPECIAL];
 
     private const MIGRATION = 'migrations/2026_12_06_120000_sync_super_role_permissions.php';
 
@@ -61,15 +84,29 @@ class ShieldPermissionCatalogTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_the_roles_page_offers_exactly_the_five_custom_permissions(): void
+    public function test_the_roles_page_offers_exactly_the_catalog(): void
     {
         $this->assertSame(self::CATALOG, array_values(FilamentShield::getEntitiesPermissions()));
-        $this->assertSame(self::CATALOG, array_keys(FilamentShield::getCustomPermissions()));
+        $this->assertSame([...self::SECURITY, ...self::SPECIAL], array_keys(FilamentShield::getCustomPermissions()));
         $this->assertFalse(config('filament-shield.permissions.format_custom_permission_keys'));
 
-        // Resource, halaman, atau widget baru harus masuk 'exclude' di config/filament-shield.php: aksesnya
-        // diputuskan policy, bukan permission.
-        $this->assertSame([], array_keys(FilamentShield::getResources()));
+        // Hanya resource master data yang ditawarkan, masing-masing tepat Create/Update/Delete. Resource,
+        // halaman, atau widget baru harus masuk 'exclude' di config/filament-shield.php (aksesnya diputuskan
+        // policy saja) atau App\Support\MasterDataPermissions.
+        $resources = FilamentShield::getResources();
+        $this->assertSame(array_keys(MasterDataPermissions::shieldResources()), array_keys($resources));
+        $this->assertSame(self::MASTER_DATA, MasterDataPermissions::keys());
+
+        foreach ($resources as $resource => $entity) {
+            $this->assertSame(['create', 'update', 'delete'], array_keys($entity['permissions']), $resource);
+            $this->assertSame(
+                ["Create:{$entity['model']}", "Update:{$entity['model']}", "Delete:{$entity['model']}"],
+                array_column($entity['permissions'], 'key'),
+                $resource,
+            );
+            $this->assertSame(['Buat', 'Ubah', 'Hapus'], array_column($entity['permissions'], 'label'), $resource);
+        }
+
         $this->assertSame([], array_keys(FilamentShield::getPages()));
         $this->assertSame([], array_keys(FilamentShield::getWidgets()));
         $this->assertFalse(config('filament-shield.policies.generate'));
@@ -86,7 +123,13 @@ class ShieldPermissionCatalogTest extends TestCase
             'Permission bisa dicentang di halaman Peran tetapi tidak diperiksa kode.');
 
         $this->assertSame(
-            [...array_keys(ObservabilityAccess::shieldPermissions()), User::IMPERSONATE_PERMISSION],
+            [
+                ...MasterDataPermissions::keys(),
+                ...array_keys(ObservabilityAccess::shieldPermissions()),
+                User::IMPERSONATE_PERMISSION,
+                AttendancePolicy::MANAGE_ALL_PERMISSION,
+                CutpointPolicy::MANAGE_TEAM_PERMISSION,
+            ],
             $offered,
         );
     }
@@ -99,16 +142,23 @@ class ShieldPermissionCatalogTest extends TestCase
             'Download:LogViewer' => 'Unduh file log',
             'Delete:LogViewer' => 'Hapus file log',
             'Impersonate:User' => 'Masuk sebagai akun lain',
+            'ManageAll:Attendance' => 'Kelola kehadiran seluruh karyawan',
+            'ManageTeam:Cutpoint' => 'Kelola potongan poin tim',
         ], FilamentShield::getCustomPermissions(localized: true));
 
         $this->actingAs($this->super)
             ->get("/admin/shield/roles/{$this->superRole->id}/edit")
             ->assertOk()
             ->assertSee('Lihat Horizon (termasuk retry job)')
-            ->assertSee('Masuk sebagai akun lain');
+            ->assertSee('Masuk sebagai akun lain')
+            ->assertSee('Kelola kehadiran seluruh karyawan')
+            ->assertSee('Kelola potongan poin tim')
+            ->assertSee('Aturan Penilaian')
+            ->assertSee('Komponen Kehadiran')
+            ->assertSee('Jabatan');
     }
 
-    public function test_the_migration_gives_the_super_role_all_five_and_the_area_admin_none(): void
+    public function test_the_migrations_give_the_super_role_everything_and_the_area_admin_the_master_data_keys(): void
     {
         $this->assertSame('super_admin', User::superAdminRoleName());
         $this->assertSame(AccessRoleService::SUPER_ADMIN, User::superAdminRoleName());
@@ -116,12 +166,18 @@ class ShieldPermissionCatalogTest extends TestCase
         $catalog = self::CATALOG;
         sort($catalog);
 
+        $masterData = self::MASTER_DATA;
+        sort($masterData);
+
         $this->assertSame($catalog, $this->permissionNames($this->superRole));
-        $this->assertSame([], $this->permissionNames(Role::findByName(AccessRoleService::AREA_ADMIN, 'web')));
+        $this->assertSame($masterData, $this->permissionNames(Role::findByName(AccessRoleService::AREA_ADMIN, 'web')));
 
         foreach (self::CATALOG as $permission) {
             $this->assertTrue($this->super->holdsPermission($permission), $permission);
         }
+
+        // Tidak ada akun yang memegang permission langsung selama akun yang disebut migrasi tidak ada.
+        $this->assertSame(0, DB::table('model_has_permissions')->count());
     }
 
     public function test_sync_command_gives_the_super_role_every_permission_and_is_idempotent(): void
@@ -132,9 +188,10 @@ class ShieldPermissionCatalogTest extends TestCase
         Permission::query()->where('name', 'View:LogViewer')->delete();
         $this->superRole->syncPermissions([]);
         $policies = $this->policyFileHashes();
+        $areaAdminBefore = $this->permissionNames(Role::findByName(AccessRoleService::AREA_ADMIN, 'web'));
 
         $this->artisan('permissions:sync-super-role')
-            ->expectsOutputToContain('Role super_admin: 1 permission dibuat, 6 permission ditambahkan.')
+            ->expectsOutputToContain('Role super_admin: 1 permission dibuat, 35 permission ditambahkan.')
             ->assertExitCode(0);
 
         $all = Permission::query()->where('guard_name', 'web')->pluck('name')->sort()->values()->all();
@@ -143,7 +200,7 @@ class ShieldPermissionCatalogTest extends TestCase
         $this->assertSame($all, $this->permissionNames($this->superRole));
         $this->assertTrue($this->superRole->fresh()->hasPermissionTo($stray));
         $this->assertSame(['View:Horizon'], $this->permissionNames($other));
-        $this->assertSame([], $this->permissionNames(Role::findByName(AccessRoleService::AREA_ADMIN, 'web')));
+        $this->assertSame($areaAdminBefore, $this->permissionNames(Role::findByName(AccessRoleService::AREA_ADMIN, 'web')));
         $this->assertSame($policies, $this->policyFileHashes(), 'Perintah ini tidak boleh membuat atau mengubah policy.');
         $this->assertFileDoesNotExist(app_path('Policies/PermissionPolicy.php'));
 
@@ -285,6 +342,12 @@ class ShieldPermissionCatalogTest extends TestCase
 
         $this->assertTrue($super->hasRole(User::superAdminRoleName()));
         $this->assertTrue($super->holdsPermission('update'));
+
+        // Permission master data yang dipegang juga tidak melewati larangan versi terkunci.
+        foreach (['Update:ScoringRule', 'Delete:ScoringRule', 'Update:AttendanceComponent', 'Delete:AttendanceComponent'] as $permission) {
+            $this->assertTrue($super->holdsPermission($permission), $permission);
+            $this->assertTrue($super->holdsMasterDataPermission($permission), $permission);
+        }
         $this->assertTrue(DataAccessService::hasGlobalAccess($super));
         $this->assertTrue($gate->allows('viewAny', ScoringRule::class));
 

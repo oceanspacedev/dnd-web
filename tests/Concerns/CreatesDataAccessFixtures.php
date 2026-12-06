@@ -10,6 +10,7 @@ use App\Services\ApprovalResolverService;
 use App\Services\ApprovalScopeService;
 use App\Services\DataAccessService;
 use App\Services\ScoringRuleService;
+use Spatie\Permission\Models\Permission;
 
 /**
  * Fixture bersama untuk tes akses data per badan usaha (areas).
@@ -83,6 +84,17 @@ trait CreatesDataAccessFixtures
             'mn' => false,
             'mr' => false,
         ], $attributes))->refresh();
+    }
+
+    /**
+     * Memberi permission Shield langsung ke akun, seperti migrasi fase 5.4 untuk akun akses khusus.
+     */
+    protected function fixtureDirectPermission(User $user, string $permission): User
+    {
+        $user->givePermissionTo(Permission::findOrCreate($permission, 'web'));
+        $this->resetAccessMemos();
+
+        return $user;
     }
 
     protected function fixtureGlobalAdmin(string $username, Area $area): User

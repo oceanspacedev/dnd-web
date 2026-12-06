@@ -33,7 +33,7 @@ class PositionPolicy
      */
     public function create(User $user): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Create:Position');
     }
 
     /**
@@ -41,7 +41,7 @@ class PositionPolicy
      */
     public function update(User $user, Position $position): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Update:Position');
     }
 
     /**
@@ -49,7 +49,7 @@ class PositionPolicy
      */
     public function delete(User $user, Position $position): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Delete:Position');
     }
 
     /**
@@ -57,7 +57,7 @@ class PositionPolicy
      */
     public function deleteAny(User $user): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Delete:Position');
     }
 
     /**
@@ -65,7 +65,7 @@ class PositionPolicy
      */
     public function restore(User $user, Position $position): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Delete:Position');
     }
 
     /**
@@ -73,7 +73,7 @@ class PositionPolicy
      */
     public function restoreAny(User $user): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Delete:Position');
     }
 
     /**
@@ -81,7 +81,7 @@ class PositionPolicy
      */
     public function forceDelete(User $user, Position $position): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Delete:Position');
     }
 
     /**
@@ -89,7 +89,15 @@ class PositionPolicy
      */
     public function forceDeleteAny(User $user): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Delete:Position');
+    }
+
+    /**
+     * Menulis master data: jangkauan data (canManage) dan permission Shield yang dicentang di halaman Peran.
+     */
+    private function canWrite(User $user, string $permission): bool
+    {
+        return $this->canManage($user) && $user->holdsMasterDataPermission($permission);
     }
 
     private function canManage(User $user): bool

@@ -9,6 +9,7 @@ use App\Filament\Resources\Attendances\Pages\ListAttendances;
 use App\Models\AttendanceComponent;
 use App\Models\ScoringRule;
 use App\Models\User;
+use App\Policies\AttendancePolicy;
 use App\Services\ScoringRuleService;
 use App\Support\Periode;
 use App\Support\Scoring\AttendanceCountInput;
@@ -83,8 +84,11 @@ class ScoringRulesGuideTest extends TestCase
         $this->scopedAdmin = $this->fixtureScopedAdmin('ojan', $coo, [$uls]);
         $this->manager = $this->fixtureUser('uls_manager', 'MANAGER', $uls);
         $this->staff = $this->fixtureUser('uls_staff', 'STAFF', $uls, $this->manager);
-        // User khusus kehadiran (AttendancePolicy::GLOBAL_ATTENDANCE_USERNAMES): role STAFF tanpa tim.
-        $this->attendanceClerk = $this->fixtureUser('darkini', 'STAFF', $coo);
+        // User khusus kehadiran (AttendancePolicy::MANAGE_ALL_PERMISSION): role STAFF tanpa tim.
+        $this->attendanceClerk = $this->fixtureDirectPermission(
+            $this->fixtureUser('darkini', 'STAFF', $coo),
+            AttendancePolicy::MANAGE_ALL_PERMISSION,
+        );
 
         $this->resetAccessMemos();
     }

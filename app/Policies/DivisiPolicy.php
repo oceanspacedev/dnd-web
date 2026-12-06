@@ -33,7 +33,7 @@ class DivisiPolicy
      */
     public function create(User $user): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Create:Divisi');
     }
 
     /**
@@ -41,7 +41,7 @@ class DivisiPolicy
      */
     public function update(User $user, Divisi $divisi): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Update:Divisi');
     }
 
     /**
@@ -49,7 +49,7 @@ class DivisiPolicy
      */
     public function delete(User $user, Divisi $divisi): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Delete:Divisi');
     }
 
     /**
@@ -57,7 +57,7 @@ class DivisiPolicy
      */
     public function deleteAny(User $user): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Delete:Divisi');
     }
 
     /**
@@ -65,7 +65,7 @@ class DivisiPolicy
      */
     public function restore(User $user, Divisi $divisi): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Delete:Divisi');
     }
 
     /**
@@ -73,7 +73,7 @@ class DivisiPolicy
      */
     public function restoreAny(User $user): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Delete:Divisi');
     }
 
     /**
@@ -81,7 +81,7 @@ class DivisiPolicy
      */
     public function forceDelete(User $user, Divisi $divisi): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Delete:Divisi');
     }
 
     /**
@@ -89,7 +89,15 @@ class DivisiPolicy
      */
     public function forceDeleteAny(User $user): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Delete:Divisi');
+    }
+
+    /**
+     * Menulis master data: jangkauan data (canManage) dan permission Shield yang dicentang di halaman Peran.
+     */
+    private function canWrite(User $user, string $permission): bool
+    {
+        return $this->canManage($user) && $user->holdsMasterDataPermission($permission);
     }
 
     private function canManage(User $user): bool

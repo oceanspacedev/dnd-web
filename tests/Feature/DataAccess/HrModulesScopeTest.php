@@ -148,10 +148,17 @@ class HrModulesScopeTest extends TestCase
         ])->assertCreated();
     }
 
-    public function test_attendance_global_username_exception_still_sees_everything(): void
+    public function test_attendance_manage_all_permission_holder_sees_everything(): void
     {
         $records = $this->createAttendances('2026-09');
         $darkini = $this->fixtureUser('darkini', 'COORDINATOR', $this->coo);
+
+        // Username saja tidak lagi memberi akses: yang berlaku permission-nya.
+        Sanctum::actingAs($darkini);
+        $this->assertSame([], AttendancePolicy::visibleUserIds($darkini));
+        $this->getJson('/api/v1/attendances?per_page=100')->assertOk()->assertJsonCount(0, 'data');
+
+        $this->fixtureDirectPermission($darkini, AttendancePolicy::MANAGE_ALL_PERMISSION);
         $this->resetAccessMemos();
 
         Sanctum::actingAs($darkini);

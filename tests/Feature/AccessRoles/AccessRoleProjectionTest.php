@@ -54,10 +54,10 @@ class AccessRoleProjectionTest extends TestCase
             Role::query()->orderBy('name')->pluck('guard_name', 'name')->all(),
         );
         $this->assertSame(self::SUPER, config('filament-shield.super_admin.name'));
-        // Hanya lima permission custom yang dibuat (permissions:sync-super-role); shield:generate tidak pernah jalan.
-        $this->assertSame(
-            ['Delete:LogViewer', 'Download:LogViewer', 'Impersonate:User', 'View:Horizon', 'View:LogViewer'],
-            DB::table('permissions')->orderBy('name')->pluck('name')->all(),
+        // Hanya katalog halaman Peran yang dibuat (permissions:sync-super-role); shield:generate tidak pernah jalan.
+        $this->assertEqualsCanonicalizing(
+            ShieldPermissionCatalogTest::CATALOG,
+            DB::table('permissions')->pluck('name')->all(),
         );
     }
 
@@ -437,10 +437,10 @@ class AccessRoleProjectionTest extends TestCase
         $this->assertTrue(Schema::hasTable('roles'));
         $this->assertSame([self::SUPER], $this->rolesOf($super));
         $this->assertSame([], $this->rolesOf($staff));
-        // Hanya lima permission custom yang dibuat (permissions:sync-super-role); shield:generate tidak pernah jalan.
-        $this->assertSame(
-            ['Delete:LogViewer', 'Download:LogViewer', 'Impersonate:User', 'View:Horizon', 'View:LogViewer'],
-            DB::table('permissions')->orderBy('name')->pluck('name')->all(),
+        // Hanya katalog halaman Peran yang dibuat (permissions:sync-super-role); shield:generate tidak pernah jalan.
+        $this->assertEqualsCanonicalizing(
+            ShieldPermissionCatalogTest::CATALOG,
+            DB::table('permissions')->pluck('name')->all(),
         );
         $this->assertFileDoesNotExist(app_path('Policies/PermissionPolicy.php'));
     }

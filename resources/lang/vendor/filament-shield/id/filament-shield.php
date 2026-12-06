@@ -8,5 +8,7 @@ return [
         'download_log_viewer' => 'Unduh file log',
         'delete_log_viewer' => 'Hapus file log',
         'impersonate_user' => 'Masuk sebagai akun lain',
+        'manage_all_attendance' => 'Kelola kehadiran seluruh karyawan',
+        'manage_team_cutpoint' => 'Kelola potongan poin tim',
     ],
 ];

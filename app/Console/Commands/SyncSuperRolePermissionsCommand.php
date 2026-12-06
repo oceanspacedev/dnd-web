@@ -16,6 +16,25 @@ class SyncSuperRolePermissionsCommand extends Command
     protected $description = 'Buat permission yang dikenal aplikasi dan pastikan role super_admin memegang semuanya';
 
     /**
+     * Guard panel admin dan katalog permission yang dikenal aplikasi (sama dengan isi halaman Peran).
+     * Dipakai juga oleh `permissions:prune-stale` dan `foundation:audit`.
+     *
+     * @return array{0: string, 1: list<string>}
+     */
+    public static function catalog(): array
+    {
+        // deploy.sh menjalankan migrate sebelum optimize: config yang di-cache masih milik rilis sebelumnya
+        // dan katalognya bisa berbeda. Katalog selalu dibaca dari file config rilis ini.
+        if (app()->configurationIsCached()) {
+            config(['filament-shield' => require config_path('filament-shield.php')]);
+        }
+
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        return [Utils::getFilamentAuthGuard(), array_values(FilamentShield::getEntitiesPermissions() ?? [])];
+    }
+
+    /**
      * Tidak ada Gate::before: role super_admin hanya bisa melakukan apa yang permission-nya dipegang.
      * Daftar permission diambil dari katalog Shield (yang juga dipakai halaman Peran), lalu barisnya
      * dibuat di sini. shield:generate tidak dipanggil (dilarang di AppServiceProvider; perintah itu bisa
@@ -24,18 +43,11 @@ class SyncSuperRolePermissionsCommand extends Command
      */
     public function handle(): int
     {
-        // deploy.sh menjalankan migrate sebelum optimize: config yang di-cache masih milik rilis sebelumnya
-        // dan katalognya bisa berbeda. Katalog selalu dibaca dari file config rilis ini.
-        if (app()->configurationIsCached()) {
-            config(['filament-shield' => require config_path('filament-shield.php')]);
-        }
+        [$guard, $catalog] = self::catalog();
 
         $registrar = app(PermissionRegistrar::class);
         $registrar->forgetCachedPermissions();
 
-        Filament::setCurrentPanel(Filament::getPanel('admin'));
-
-        $guard = Utils::getFilamentAuthGuard();
         $name = User::superAdminRoleName();
         $role = $registrar->getRoleClass()::query()
             ->where('name', $name)
@@ -50,7 +62,7 @@ class SyncSuperRolePermissionsCommand extends Command
 
         $permissionClass = $registrar->getPermissionClass();
         $existing = $permissionClass::query()->where('guard_name', $guard)->pluck('name')->all();
-        $missing = array_values(array_diff(FilamentShield::getEntitiesPermissions() ?? [], $existing));
+        $missing = array_values(array_diff($catalog, $existing));
 
         foreach ($missing as $permission) {
             $permissionClass::create(['name' => $permission, 'guard_name' => $guard]);

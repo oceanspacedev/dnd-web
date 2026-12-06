@@ -7,24 +7,18 @@ use App\Filament\Pages\KpiStaffGuide;
 use App\Filament\Pages\KpiSupervisorGuide;
 use App\Filament\Pages\ScoringRulesGuide;
 use App\Filament\Pages\UserPositionGuide;
-use App\Filament\Resources\ApprovalRules\ApprovalRuleResource;
-use App\Filament\Resources\Areas\AreaResource;
-use App\Filament\Resources\AttendanceComponents\AttendanceComponentResource;
 use App\Filament\Resources\Attendances\AttendanceResource;
 use App\Filament\Resources\Cutpoints\CutpointResource;
-use App\Filament\Resources\Divisis\DivisiResource;
 use App\Filament\Resources\EmployeeReviews\EmployeeReviewResource;
-use App\Filament\Resources\JobLevels\JobLevelResource;
-use App\Filament\Resources\KpiCategories\KpiCategoryResource;
-use App\Filament\Resources\KpiDescriptions\KpiDescriptionResource;
 use App\Filament\Resources\KpiReminderSettings\KpiReminderSettingResource;
 use App\Filament\Resources\Kpis\KpiResource;
-use App\Filament\Resources\Positions\PositionResource;
-use App\Filament\Resources\ScoringRules\ScoringRuleResource;
 use App\Filament\Resources\TeamMembers\TeamMemberResource;
 use App\Filament\Resources\Users\UserResource;
 use App\Filament\Resources\WorkJournals\WorkJournalResource;
 use App\Models\User;
+use App\Policies\AttendancePolicy;
+use App\Policies\CutpointPolicy;
+use App\Support\MasterDataPermissions;
 use App\Support\ObservabilityAccess;
 use Apriansyahrs\MekayaTheme\Auth\MekayaChangePassword;
 use BezhanSalleh\FilamentShield\Resources\Roles\RoleResource;
@@ -49,12 +43,12 @@ return [
         'slug' => 'shield/roles',
         'show_model_path' => true,
         'cluster' => null,
-        // Hanya permission custom di bawah yang diperiksa kode; resource, halaman, dan widget
+        // Tab resource hanya berisi master data (lihat 'resources.manage'); halaman dan widget
         // dikeluarkan dari katalog (lihat 'exclude'), jadi tab-nya tidak ditampilkan.
         'tabs' => [
             'pages' => false,
             'widgets' => false,
-            'resources' => false,
+            'resources' => true,
             'custom_permissions' => true,
         ],
     ],
@@ -172,7 +166,9 @@ return [
 
     'policies' => [
         'path' => app_path('Policies'),
-        'merge' => true,
+        // false: resource di 'resources.manage' hanya menawarkan ability yang ditulis di sana,
+        // tidak digabung dengan 'methods' di bawah.
+        'merge' => false,
         // Policy di app/Policies ditulis tangan (DataAccessService); Shield tidak boleh menimpanya.
         'generate' => false,
         'methods' => [
@@ -220,28 +216,19 @@ return [
 
     'resources' => [
         'subject' => 'model',
-        'manage' => [
-            //
-        ],
-        // Semua resource: aksesnya diputuskan policy di app/Policies (DataAccessService), bukan permission.
-        // Resource baru wajib ditambahkan di sini (dijaga ShieldPermissionCatalogTest).
+        // Master data: Create/Update/Delete per resource. Policy di app/Policies tetap memutuskan jangkauan
+        // data (DataAccessService) dan menambahkan permission ini sebagai syarat menulis; melihat tidak diatur.
+        'manage' => MasterDataPermissions::shieldResources(),
+        // Resource lain: aksesnya diputuskan policy di app/Policies (DataAccessService), bukan permission.
+        // Resource baru wajib ditambahkan di sini atau di MasterDataPermissions (dijaga ShieldPermissionCatalogTest).
         'exclude' => [
-            ApprovalRuleResource::class,
-            AreaResource::class,
-            AttendanceComponentResource::class,
             AttendanceResource::class,
             CutpointResource::class,
-            DivisiResource::class,
             EmployeeReviewResource::class,
-            JobLevelResource::class,
-            KpiCategoryResource::class,
-            KpiDescriptionResource::class,
             KpiReminderSettingResource::class,
             KpiResource::class,
-            PositionResource::class,
             // Halaman Peran diatur App\Policies\RolePolicy (hanya super admin), bukan permission *:Role.
             RoleResource::class,
-            ScoringRuleResource::class,
             TeamMemberResource::class,
             UserResource::class,
             WorkJournalResource::class,
@@ -309,11 +296,14 @@ return [
     |
     */
 
-    // Satu-satunya permission yang diperiksa kode. Jangkauan data penuh tetap syarat pertama
-    // (App\Support\ObservabilityAccess, App\Models\User::canImpersonate()).
+    // Lima permission pertama: jangkauan data penuh tetap syarat pertama (App\Support\ObservabilityAccess,
+    // App\Models\User::canImpersonate()). Dua terakhir adalah akses khusus yang dulu melekat pada akun
+    // tertentu di kode; berlaku bagi pemegangnya tanpa syarat jangkauan data.
     'custom_permissions' => [
         ...ObservabilityAccess::shieldPermissions(),
         User::IMPERSONATE_PERMISSION => 'Masuk sebagai akun lain',
+        AttendancePolicy::MANAGE_ALL_PERMISSION => 'Kelola kehadiran seluruh karyawan',
+        CutpointPolicy::MANAGE_TEAM_PERMISSION => 'Kelola potongan poin tim',
     ],
 
     /*

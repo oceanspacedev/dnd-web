@@ -10,6 +10,18 @@ use App\Services\DataAccessService;
 class CutpointPolicy
 {
     /**
+     * Permission Shield "kelola potongan poin tim": pemegangnya yang bukan ADMIN melihat, membuat, mengubah, dan
+     * menghapus potongan poin bawahan approval-nya (langsung + satu level). Dulu melekat pada satu id user di
+     * kode. Untuk akun ADMIN tidak berpengaruh: aturan super admin / admin per badan usaha diperiksa lebih dulu.
+     */
+    public const MANAGE_TEAM_PERMISSION = 'ManageTeam:Cutpoint';
+
+    public static function canManageTeamCutpoints(User $user): bool
+    {
+        return $user->holdsPermission(self::MANAGE_TEAM_PERMISSION);
+    }
+
+    /**
      * Super admin: ADMIN dengan akses seluruh badan usaha.
      */
     private function canManageAll(User $user): bool
@@ -19,7 +31,7 @@ class CutpointPolicy
 
     private function canManageScopedCutpoint(User $user): bool
     {
-        return $user->id === 3;
+        return self::canManageTeamCutpoints($user);
     }
 
     private function isWithinManagedScope(User $user, int $targetUserId): bool

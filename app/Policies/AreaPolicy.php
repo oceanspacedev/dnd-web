@@ -34,7 +34,7 @@ class AreaPolicy
      */
     public function create(User $user): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Create:Area');
     }
 
     /**
@@ -42,7 +42,7 @@ class AreaPolicy
      */
     public function update(User $user, Area $area): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Update:Area');
     }
 
     /**
@@ -50,7 +50,7 @@ class AreaPolicy
      */
     public function delete(User $user, Area $area): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Delete:Area');
     }
 
     /**
@@ -58,7 +58,7 @@ class AreaPolicy
      */
     public function deleteAny(User $user): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Delete:Area');
     }
 
     /**
@@ -66,7 +66,7 @@ class AreaPolicy
      */
     public function restore(User $user, Area $area): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Delete:Area');
     }
 
     /**
@@ -74,7 +74,7 @@ class AreaPolicy
      */
     public function restoreAny(User $user): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Delete:Area');
     }
 
     /**
@@ -82,7 +82,7 @@ class AreaPolicy
      */
     public function forceDelete(User $user, Area $area): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Delete:Area');
     }
 
     /**
@@ -90,7 +90,15 @@ class AreaPolicy
      */
     public function forceDeleteAny(User $user): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Delete:Area');
+    }
+
+    /**
+     * Menulis master data: jangkauan data (canManage) dan permission Shield yang dicentang di halaman Peran.
+     */
+    private function canWrite(User $user, string $permission): bool
+    {
+        return $this->canManage($user) && $user->holdsMasterDataPermission($permission);
     }
 
     private function canManage(User $user): bool

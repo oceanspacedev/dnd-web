@@ -29,6 +29,8 @@ use WeakMap;
  */
 class AttendanceComponentPolicy
 {
+    private const PERMISSION_MESSAGE = 'Peran Anda tidak mengizinkan tindakan ini pada komponen kehadiran.';
+
     /**
      * Jawaban "sudah dipakai data kehadiran" yang sudah dihitung sekaligus oleh primeAttendanceUsage().
      *
@@ -57,7 +59,7 @@ class AttendanceComponentPolicy
      */
     public function create(User $user): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Create:AttendanceComponent');
     }
 
     /**
@@ -65,7 +67,7 @@ class AttendanceComponentPolicy
      */
     public function update(User $user, AttendanceComponent $attendanceComponent): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Update:AttendanceComponent');
     }
 
     /**
@@ -76,6 +78,10 @@ class AttendanceComponentPolicy
     {
         if (! $this->canManage($user)) {
             return Response::deny('Hanya admin dengan akses seluruh area yang dapat mengelola komponen kehadiran.');
+        }
+
+        if (! $user->holdsMasterDataPermission('Update:AttendanceComponent')) {
+            return Response::deny(self::PERMISSION_MESSAGE);
         }
 
         $rules = self::rulesStillScoring((string) $attendanceComponent->getOriginal('code'));
@@ -140,6 +146,10 @@ class AttendanceComponentPolicy
             return Response::deny('Hanya admin dengan akses seluruh area yang dapat mengelola komponen kehadiran.');
         }
 
+        if (! $user->holdsMasterDataPermission('Delete:AttendanceComponent')) {
+            return Response::deny(self::PERMISSION_MESSAGE);
+        }
+
         return $this->usageResponse($attendanceComponent);
     }
 
@@ -148,7 +158,7 @@ class AttendanceComponentPolicy
      */
     public function deleteAny(User $user): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Delete:AttendanceComponent');
     }
 
     /**
@@ -156,7 +166,7 @@ class AttendanceComponentPolicy
      */
     public function restore(User $user, AttendanceComponent $attendanceComponent): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Delete:AttendanceComponent');
     }
 
     /**
@@ -164,7 +174,7 @@ class AttendanceComponentPolicy
      */
     public function restoreAny(User $user): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Delete:AttendanceComponent');
     }
 
     /**
@@ -180,7 +190,7 @@ class AttendanceComponentPolicy
      */
     public function forceDeleteAny(User $user): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Delete:AttendanceComponent');
     }
 
     /**
@@ -296,6 +306,14 @@ class AttendanceComponentPolicy
     private static function scores(ScoringRuleData $rule, string $code): bool
     {
         return $rule->hasComponent($code) && ($rule->penaltyPoints($code) > 0 || $rule->reducesBase($code));
+    }
+
+    /**
+     * Menulis master data: jangkauan data (canManage) dan permission Shield yang dicentang di halaman Peran.
+     */
+    private function canWrite(User $user, string $permission): bool
+    {
+        return $this->canManage($user) && $user->holdsMasterDataPermission($permission);
     }
 
     private function canManage(User $user): bool

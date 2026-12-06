@@ -1,0 +1,364 @@
+<?php
+
+namespace Tests\Feature\AccessRoles;
+
+use App\Filament\Resources\Areas\AreaResource;
+use App\Filament\Resources\Areas\Pages\ManageAreas;
+use App\Models\ApprovalRule;
+use App\Models\Area;
+use App\Models\AttendanceComponent;
+use App\Models\KpiCategory;
+use App\Models\KpiDescription;
+use App\Models\Position;
+use App\Models\ScoringRule;
+use App\Models\User;
+use App\Services\AccessRoleService;
+use App\Services\DataAccessService;
+use BezhanSalleh\FilamentShield\Resources\Roles\Pages\EditRole;
+use Filament\Actions\Testing\TestAction;
+use Filament\Facades\Filament;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Gate;
+use Laravel\Sanctum\Sanctum;
+use Livewire\Livewire;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
+use Tests\Concerns\CreatesDataAccessFixtures;
+use Tests\TestCase;
+
+/**
+ * Master data: policy tetap memutuskan jangkauan data (hanya super admin), dan menulis butuh permission
+ * Shield `Create:X` / `Update:X` / `Delete:X`. Secara bawaan kedua peran proyeksi memegang semuanya, jadi
+ * tidak ada yang berubah sampai sebuah centang dicabut di halaman Peran.
+ */
+class MasterDataPermissionTest extends TestCase
+{
+    use CreatesDataAccessFixtures;
+    use RefreshDatabase;
+
+    /** Ability policy => permission yang dituntut. */
+    private const WRITE_ABILITIES = [
+        'create' => 'Create',
+        'update' => 'Update',
+        'delete' => 'Delete',
+        'deleteAny' => 'Delete',
+        'restore' => 'Delete',
+        'restoreAny' => 'Delete',
+        'forceDelete' => 'Delete',
+        'forceDeleteAny' => 'Delete',
+    ];
+
+    private const ABILITIES_WITHOUT_MODEL = ['create', 'deleteAny', 'restoreAny', 'forceDeleteAny'];
+
+    private User $super;
+
+    private User $scoped;
+
+    private User $staff;
+
+    private Role $superRole;
+
+    private Role $areaRole;
+
+    private Area $area;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->resetAccessMemos();
+        $this->withoutVite();
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        $this->area = $this->fixtureArea('COO');
+        $this->super = $this->fixtureGlobalAdmin('super', $this->area);
+        $this->scoped = $this->fixtureScopedAdmin('scoped', $this->area, [$this->area]);
+        $this->staff = $this->fixtureUser('staff', 'STAFF', $this->area);
+        $this->superRole = Role::findByName(User::superAdminRoleName(), 'web');
+        $this->areaRole = Role::findByName(AccessRoleService::AREA_ADMIN, 'web');
+    }
+
+    protected function tearDown(): void
+    {
+        $this->resetAccessMemos();
+
+        parent::tearDown();
+    }
+
+    public function test_by_default_nothing_changes_for_any_kind_of_account(): void
+    {
+        $this->assertEqualsCanonicalizing(ShieldPermissionCatalogTest::MASTER_DATA, $this->areaRole->permissions()->pluck('name')->all());
+
+        foreach ($this->records() as $subject => $record) {
+            foreach (['viewAny', 'view', ...array_keys(self::WRITE_ABILITIES)] as $ability) {
+                $this->assertTrue($this->allows($this->super, $ability, $record), "super {$ability} {$subject}");
+                // Admin badan usaha memegang permission-nya, tetapi aturan jangkauan data tetap menolaknya.
+                $this->assertFalse($this->allows($this->scoped, $ability, $record), "scoped {$ability} {$subject}");
+                $this->assertFalse($this->allows($this->staff, $ability, $record), "staff {$ability} {$subject}");
+            }
+        }
+
+        $component = AttendanceComponent::query()->where('code', 'izin')->firstOrFail();
+        $rule = ScoringRule::query()->orderByDesc('effective_from')->firstOrFail();
+        $this->assertTrue(Gate::forUser($this->super)->allows('updateDetails', $rule));
+        $this->assertFalse(Gate::forUser($this->scoped)->allows('updateDetails', $rule));
+        $this->assertFalse(Gate::forUser($this->scoped)->allows('deactivate', $component));
+    }
+
+    public function test_a_write_ability_needs_its_permission_once_a_box_is_unticked(): void
+    {
+        foreach ($this->records() as $subject => $record) {
+            foreach (['Create', 'Update', 'Delete'] as $action) {
+                $this->superRole->revokePermissionTo("{$action}:{$subject}");
+                $super = $this->freshSuper();
+
+                foreach (self::WRITE_ABILITIES as $ability => $required) {
+                    $this->assertSame(
+                        $required !== $action,
+                        $this->allows($super, $ability, $record),
+                        "{$ability} {$subject} tanpa {$action}:{$subject}",
+                    );
+                }
+
+                // Melihat tidak diatur permission.
+                $this->assertTrue($this->allows($super, 'viewAny', $record));
+                $this->assertTrue($this->allows($super, 'view', $record));
+
+                $this->superRole->givePermissionTo("{$action}:{$subject}");
+            }
+        }
+
+        // Ability khusus mengikuti Update.
+        $component = AttendanceComponent::query()->create([
+            'code' => 'dinas_luar', 'name' => 'Dinas luar', 'unit' => AttendanceComponent::UNIT_DAY, 'sort_order' => 90, 'is_active' => true,
+        ]);
+        $rule = ScoringRule::query()->orderByDesc('effective_from')->firstOrFail();
+        $this->assertTrue(Gate::forUser($this->freshSuper())->allows('deactivate', $component));
+
+        $this->superRole->revokePermissionTo(['Update:AttendanceComponent', 'Update:ScoringRule']);
+        $super = $this->freshSuper();
+
+        $this->assertFalse(Gate::forUser($super)->allows('deactivate', $component));
+        $this->assertStringContainsString('Peran Anda tidak mengizinkan', (string) Gate::forUser($super)->inspect('deactivate', $component)->message());
+        $this->assertFalse(Gate::forUser($super)->allows('updateDetails', $rule));
+        $this->assertStringContainsString('Peran Anda tidak mengizinkan', (string) Gate::forUser($super)->inspect('update', $rule)->message());
+        $this->assertTrue(Gate::forUser($super)->allows('delete', $component));
+
+        // Akses lain super admin tidak ikut hilang.
+        $this->assertTrue(DataAccessService::hasGlobalAccess($super));
+        $this->assertTrue($super->canImpersonate());
+    }
+
+    public function test_the_permission_never_widens_the_reach_rule(): void
+    {
+        // Peran buatan sendiri dengan semua permission master data, dan pemberian langsung: tetap ditolak.
+        $role = Role::create(['name' => 'Pengelola Master', 'guard_name' => 'web']);
+        $role->givePermissionTo(ShieldPermissionCatalogTest::MASTER_DATA);
+        $this->staff->assignRole($role);
+        $this->fixtureDirectPermission($this->scoped, 'Update:Area');
+
+        $staff = User::query()->findOrFail($this->staff->id);
+        $scoped = User::query()->findOrFail($this->scoped->id);
+        $this->assertTrue($staff->holdsPermission('Update:Area'));
+        $this->assertTrue($scoped->holdsPermission('Update:Area'));
+
+        foreach ($this->records() as $subject => $record) {
+            foreach (array_keys(self::WRITE_ABILITIES) as $ability) {
+                $this->assertFalse($this->allows($staff, $ability, $record), "staff {$ability} {$subject}");
+                $this->assertFalse($this->allows($scoped, $ability, $record), "scoped {$ability} {$subject}");
+            }
+        }
+    }
+
+    public function test_the_requirement_only_applies_once_the_permission_row_exists(): void
+    {
+        // Jeda deploy (kode baru, migrasi belum jalan): baris permission master data belum ada.
+        Permission::query()->whereIn('name', ShieldPermissionCatalogTest::MASTER_DATA)->delete();
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $super = $this->freshSuper();
+
+        $this->assertFalse($super->holdsPermission('Update:Area'));
+        $this->assertTrue($super->holdsMasterDataPermission('Update:Area'));
+
+        foreach ($this->records() as $subject => $record) {
+            foreach (array_keys(self::WRITE_ABILITIES) as $ability) {
+                $this->assertTrue($this->allows($super, $ability, $record), "super {$ability} {$subject}");
+                // Kelonggaran ini tidak memberi apa pun kepada akun yang ditolak aturan jangkauan.
+                $this->assertFalse($this->allows($this->scoped, $ability, $record), "scoped {$ability} {$subject}");
+            }
+        }
+
+        // Begitu barisnya ada, hanya pemegangnya yang lolos.
+        Permission::create(['name' => 'Update:Area', 'guard_name' => 'web']);
+        $super = $this->freshSuper();
+
+        $this->assertFalse($super->holdsMasterDataPermission('Update:Area'));
+        $this->assertFalse(Gate::forUser($super)->allows('update', $this->area));
+        $this->assertTrue(Gate::forUser($super)->allows('create', Area::class));
+
+        // Kelonggaran hanya untuk key master data: permission lain yang barisnya hilang tetap ditolak.
+        foreach ([...ShieldPermissionCatalogTest::SECURITY, ...ShieldPermissionCatalogTest::SPECIAL, 'Belum:Ada'] as $permission) {
+            Permission::query()->where('name', $permission)->delete();
+            app(PermissionRegistrar::class)->forgetCachedPermissions();
+            $super = $this->freshSuper();
+
+            $this->assertFalse($super->holdsPermission($permission), $permission);
+            $this->assertFalse($super->holdsMasterDataPermission($permission), $permission);
+        }
+
+        $this->assertFalse($super->canImpersonate());
+    }
+
+    public function test_the_requirement_does_not_apply_while_the_spatie_tables_are_missing(): void
+    {
+        $super = $this->freshSuper();
+
+        foreach (['roles', 'permissions', 'model_has_permissions', 'model_has_roles', 'role_has_permissions'] as $table) {
+            config(["permission.table_names.{$table}" => "missing_{$table}"]);
+        }
+
+        $this->assertFalse($super->holdsPermission('Update:Area'));
+        $this->assertFalse($super->holdsMasterDataPermission('View:Horizon'));
+        // Berulang kali pada akun yang sama, juga setelah pengecekan permission lain gagal.
+        $this->assertTrue($super->holdsMasterDataPermission('Update:Area'));
+        $this->assertTrue($super->holdsMasterDataPermission('Update:Area'));
+
+        // Mode 'spatie' membaca role untuk jangkauan data, jadi tanpa tabelnya ia tidak bisa menjawab sama sekali.
+        if (config('access.driver') !== 'spatie') {
+            $this->assertTrue(Gate::forUser($super)->allows('update', $this->area));
+            $this->assertTrue(Gate::forUser($super)->allows('delete', $this->area));
+            $this->assertFalse(Gate::forUser($this->scoped)->allows('update', $this->area));
+        }
+    }
+
+    public function test_the_api_inherits_the_permission_requirement(): void
+    {
+        Sanctum::actingAs($this->super);
+        $id = $this->postJson('/api/v1/master/areas', ['name' => 'area api'])->assertCreated()->json('data.id');
+        $this->putJson("/api/v1/master/areas/{$id}", ['name' => 'area api edit'])->assertOk();
+
+        $this->superRole->revokePermissionTo(['Update:Area', 'Delete:Area']);
+        Sanctum::actingAs($this->freshSuper());
+
+        $this->putJson("/api/v1/master/areas/{$id}", ['name' => 'area api lagi'])->assertForbidden();
+        $this->deleteJson("/api/v1/master/areas/{$id}")->assertForbidden();
+        $this->assertSame('AREA API EDIT', Area::query()->findOrFail($id)->name);
+        // Membaca dan membuat tetap boleh.
+        $this->getJson('/api/v1/master/areas')->assertOk();
+        $this->getJson("/api/v1/master/areas/{$id}")->assertOk();
+        $this->postJson('/api/v1/master/areas', ['name' => 'area api dua'])->assertCreated();
+
+        $this->superRole->givePermissionTo(['Update:Area', 'Delete:Area']);
+        Sanctum::actingAs($this->freshSuper());
+        $this->deleteJson("/api/v1/master/areas/{$id}")->assertOk();
+    }
+
+    public function test_the_panel_hides_and_refuses_what_the_role_no_longer_allows(): void
+    {
+        $this->actingAs($this->super);
+        Livewire::test(ManageAreas::class)
+            ->assertActionVisible('create')
+            ->assertActionVisible(TestAction::make('edit')->table($this->area));
+
+        $this->superRole->revokePermissionTo(['Create:Area', 'Update:Area']);
+        $this->actingAs($this->freshSuper());
+
+        Livewire::test(ManageAreas::class)
+            ->assertOk()
+            ->assertActionHidden('create')
+            ->assertActionHidden(TestAction::make('edit')->table($this->area))
+            ->assertActionVisible(TestAction::make('delete')->table($this->area));
+    }
+
+    public function test_both_projected_roles_round_trip_on_the_roles_page_and_a_box_can_be_unticked(): void
+    {
+        $this->actingAs($this->super);
+
+        foreach ([$this->superRole, $this->areaRole] as $role) {
+            $before = $this->permissionNames($role);
+            $this->assertNotEmpty($before, $role->name);
+
+            Livewire::test(EditRole::class, ['record' => $role->getKey()])
+                ->call('save')
+                ->assertHasNoFormErrors();
+
+            $this->assertSame($before, $this->permissionNames($role), "Menyimpan role {$role->name} tanpa perubahan mengubah permission-nya.");
+        }
+
+        // Mencabut satu centang master data hanya mencabut centang itu.
+        foreach ([$this->areaRole, $this->superRole] as $role) {
+            $before = $this->permissionNames($role);
+
+            Livewire::test(EditRole::class, ['record' => $role->getKey()])
+                ->set('data.'.AreaResource::class, ['Create:Area', 'Delete:Area'])
+                ->call('save')
+                ->assertHasNoFormErrors();
+
+            $this->assertSame(array_values(array_diff($before, ['Update:Area'])), $this->permissionNames($role), $role->name);
+        }
+
+        $super = $this->freshSuper();
+        $this->assertFalse(Gate::forUser($super)->allows('update', $this->area));
+        $this->assertTrue(Gate::forUser($super)->allows('create', Area::class));
+
+        // permissions:sync-super-role mengembalikan centang super_admin, tidak menyentuh Admin Badan Usaha.
+        $this->artisan('permissions:sync-super-role')
+            ->expectsOutputToContain('0 permission dibuat, 1 permission ditambahkan.')
+            ->assertExitCode(0);
+
+        $this->assertTrue(Gate::forUser($this->freshSuper())->allows('update', $this->area));
+        $this->assertNotContains('Update:Area', $this->permissionNames($this->areaRole));
+    }
+
+    /**
+     * Satu record per resource master data, yang tidak terkena larangan lain di policy-nya (bukan Jabatan ADMIN,
+     * bukan versi aturan terkunci, bukan komponen yang sudah dipakai).
+     *
+     * @return array<string, Model>
+     */
+    private function records(): array
+    {
+        $category = KpiCategory::query()->firstOrCreate(['name' => 'KATEGORI UJI']);
+
+        return [
+            'ApprovalRule' => new ApprovalRule(['name' => 'Aturan uji']),
+            'Area' => $this->area,
+            'AttendanceComponent' => AttendanceComponent::query()->firstOrCreate(['code' => 'uji_izin_khusus'], [
+                'name' => 'Uji', 'unit' => AttendanceComponent::UNIT_DAY, 'sort_order' => 99, 'is_active' => true,
+            ]),
+            'Divisi' => $this->fixtureDivisi($this->area),
+            'JobLevel' => $this->fixtureRole('STAFF'),
+            'KpiCategory' => $category,
+            'KpiDescription' => new KpiDescription(['description' => 'Deskripsi uji', 'kpi_category_id' => $category->id]),
+            'Position' => Position::query()->firstOrCreate(['name' => 'POSISI UJI']),
+            'ScoringRule' => new ScoringRule(['name' => 'Versi uji', 'effective_from' => '2099-01']),
+        ];
+    }
+
+    private function allows(User $user, string $ability, Model $record): bool
+    {
+        $this->resetAccessMemos();
+
+        return Gate::forUser($user)->allows(
+            $ability,
+            in_array($ability, [...self::ABILITIES_WITHOUT_MODEL, 'viewAny'], true) ? $record::class : $record,
+        );
+    }
+
+    private function freshSuper(): User
+    {
+        $this->resetAccessMemos();
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        return User::query()->findOrFail($this->super->getKey());
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function permissionNames(Role $role): array
+    {
+        return $role->fresh()->permissions()->pluck('name')->sort()->values()->all();
+    }
+}

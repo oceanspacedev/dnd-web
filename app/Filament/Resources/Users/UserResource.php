@@ -14,7 +14,6 @@ use App\Models\JobLevel;
 use App\Models\KpiReminderSetting;
 use App\Models\Position;
 use App\Models\User;
-use App\Policies\AttendancePolicy;
 use App\Policies\UserPolicy;
 use App\Services\ApprovalResolverService;
 use App\Services\ApprovalScopeService;
@@ -740,8 +739,7 @@ class UserResource extends Resource
     }
 
     /**
-     * Penjaga sisi server: data login akun yang terkunci tidak boleh berubah, dan username user khusus kehadiran
-     * seluruh badan usaha (AttendancePolicy) hanya boleh dipakai super admin.
+     * Penjaga sisi server: data login akun yang terkunci tidak boleh berubah.
      *
      * @param  array<string, mixed>  $data
      */
@@ -751,16 +749,6 @@ class UserResource extends Resource
         $username = $data['username'] ?? null;
         $changesUsername = array_key_exists('username', $data)
             && (! $exists || (string) $username !== (string) $record->getOriginal('username'));
-
-        if (
-            $changesUsername
-            && AttendancePolicy::isGlobalAttendanceUsername($username)
-            && ! ($actor instanceof User && (new UserPolicy)->useGlobalAttendanceUsername($actor))
-        ) {
-            throw ValidationException::withMessages([
-                'data.username' => 'Username ini khusus dan hanya dapat dipakai admin dengan akses seluruh area.',
-            ]);
-        }
 
         if (! $exists || static::canChangeCredentials($record, $actor)) {
             return;

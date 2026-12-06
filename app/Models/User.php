@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\DataAccessService;
+use App\Support\MasterDataPermissions;
 use App\Support\WhatsAppNumber;
 use Database\Factories\UserFactory;
 use Filament\Facades\Filament;
@@ -24,6 +25,7 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
 use Laravel\Sanctum\HasApiTokens;
+use Spatie\Permission\Exceptions\PermissionDoesNotExist;
 use Spatie\Permission\Traits\HasRoles;
 
 class User extends Authenticatable implements FilamentUser, HasName
@@ -223,6 +225,30 @@ class User extends Authenticatable implements FilamentUser, HasName
         } catch (QueryException) {
             return false;
         }
+    }
+
+    /**
+     * Permission master data (`Create:X`, `Update:X`, `Delete:X`; daftar di App\Support\MasterDataPermissions),
+     * dipanggil policy setelah aturan jangkauan data lolos. Berbeda dari holdsPermission(): selama baris
+     * permission-nya belum ada (jeda deploy antara `git pull` dan `migrate`, atau tabel spatie belum ada)
+     * syarat ini belum berlaku, supaya admin tidak kehilangan hak tulis master data di jeda itu. Begitu barisnya
+     * ada, hanya pemegangnya yang lolos. Kelonggaran ini hanya untuk key master data; key lain dijawab
+     * holdsPermission().
+     */
+    public function holdsMasterDataPermission(string $permission): bool
+    {
+        if (! in_array($permission, MasterDataPermissions::keys(), true)) {
+            return $this->holdsPermission($permission);
+        }
+
+        // Hanya keberadaan barisnya yang menentukan kelonggaran; pemegangnya tetap dijawab holdsPermission().
+        try {
+            $this->filterPermission($permission);
+        } catch (PermissionDoesNotExist|QueryException) {
+            return true;
+        }
+
+        return $this->holdsPermission($permission);
     }
 
     /**

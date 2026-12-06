@@ -11,10 +11,14 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 
 class AttendancePolicy
 {
-    private const GLOBAL_ATTENDANCE_USERNAMES = ['darkini'];
+    /**
+     * Permission Shield "kelola kehadiran seluruh karyawan": pemegangnya (langsung atau lewat peran) menjangkau
+     * data kehadiran semua badan usaha tanpa menjadi ADMIN. Dulu melekat pada satu username di kode.
+     */
+    public const MANAGE_ALL_PERMISSION = 'ManageAll:Attendance';
 
     /**
-     * Seluruh data kehadiran: super admin (akses seluruh badan usaha) atau user khusus kehadiran.
+     * Seluruh data kehadiran: super admin (akses seluruh badan usaha) atau pemegang MANAGE_ALL_PERMISSION.
      */
     public static function canManageAllAttendance(?User $user): bool
     {
@@ -26,16 +30,8 @@ class AttendancePolicy
             return true;
         }
 
-        return self::isGlobalAttendanceUsername($user->username);
-    }
-
-    /**
-     * Username user khusus kehadiran seluruh badan usaha. Akses ini melekat pada username, jadi username dan
-     * data login akun tersebut hanya boleh diatur super admin (lihat UserPolicy::changeCredentials).
-     */
-    public static function isGlobalAttendanceUsername(mixed $username): bool
-    {
-        return is_string($username) && in_array(strtolower($username), self::GLOBAL_ATTENDANCE_USERNAMES, true);
+        // Data login pemegangnya hanya boleh diatur super admin (lihat UserPolicy::changeCredentials).
+        return $user->holdsPermission(self::MANAGE_ALL_PERMISSION);
     }
 
     /**

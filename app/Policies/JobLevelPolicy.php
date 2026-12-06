@@ -35,7 +35,7 @@ class JobLevelPolicy
      */
     public function create(User $user): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Create:JobLevel');
     }
 
     /**
@@ -43,7 +43,7 @@ class JobLevelPolicy
      */
     public function update(User $user, JobLevel $role): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Update:JobLevel');
     }
 
     /**
@@ -51,7 +51,7 @@ class JobLevelPolicy
      */
     public function delete(User $user, JobLevel $role): Response|bool
     {
-        if (! $this->canManage($user)) {
+        if (! $this->canWrite($user, 'Delete:JobLevel')) {
             return false;
         }
 
@@ -66,7 +66,7 @@ class JobLevelPolicy
      */
     public function deleteAny(User $user): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Delete:JobLevel');
     }
 
     /**
@@ -74,7 +74,7 @@ class JobLevelPolicy
      */
     public function restore(User $user, JobLevel $role): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Delete:JobLevel');
     }
 
     /**
@@ -82,7 +82,7 @@ class JobLevelPolicy
      */
     public function restoreAny(User $user): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Delete:JobLevel');
     }
 
     /**
@@ -98,7 +98,15 @@ class JobLevelPolicy
      */
     public function forceDeleteAny(User $user): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Delete:JobLevel');
+    }
+
+    /**
+     * Menulis master data: jangkauan data (canManage) dan permission Shield yang dicentang di halaman Peran.
+     */
+    private function canWrite(User $user, string $permission): bool
+    {
+        return $this->canManage($user) && $user->holdsMasterDataPermission($permission);
     }
 
     private function canManage(User $user): bool

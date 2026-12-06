@@ -27,10 +27,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\Sanctum;
+use Tests\Concerns\CreatesSpatiePermissionTables;
 use Tests\TestCase;
 
 class ModuleNegativeAuthorizationTest extends TestCase
 {
+    use CreatesSpatiePermissionTables;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -47,6 +50,7 @@ class ModuleNegativeAuthorizationTest extends TestCase
 
         DB::purge('sqlite');
         DB::setDefaultConnection('sqlite');
+        $this->createSpatiePermissionTables();
         ApprovalScopeService::clearMemo();
 
         Schema::create('job_levels', function (Blueprint $table): void {

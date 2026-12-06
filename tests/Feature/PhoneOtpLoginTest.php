@@ -23,10 +23,13 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Mockery;
 use RuntimeException;
+use Tests\Concerns\CreatesSpatiePermissionTables;
 use Tests\TestCase;
 
 class PhoneOtpLoginTest extends TestCase
 {
+    use CreatesSpatiePermissionTables;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -43,6 +46,7 @@ class PhoneOtpLoginTest extends TestCase
 
         DB::purge('sqlite');
         DB::setDefaultConnection('sqlite');
+        $this->createSpatiePermissionTables();
 
         config()->set('services.whatsapp.api_url', 'https://gateway.example.test/api/v1/messages');
         config()->set('services.whatsapp.api_key', 'test-key');
