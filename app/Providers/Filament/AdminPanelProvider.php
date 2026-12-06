@@ -33,7 +33,7 @@ class AdminPanelProvider extends PanelProvider
                     ->colors(['primary' => Color::Purple]),
             )
             // Halaman Peran (role spatie) di /admin/shield/roles, hanya super admin (App\Policies\RolePolicy).
-            // Jabatan tetap di /admin/roles. Permission-nya belum dipakai untuk memutuskan akses.
+            // Jabatan tetap di /admin/roles. Permission-nya hanya lima permission custom di config/filament-shield.php.
             ->plugin(
                 FilamentShieldPlugin::make()
                     ->navigationGroup('Settings')

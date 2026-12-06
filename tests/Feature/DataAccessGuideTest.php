@@ -184,6 +184,9 @@ class DataAccessGuideTest extends TestCase
             ->assertSee('Jangan menghapus akun super admin terakhir')
             ->assertSee('Setelah menjadi ADMIN, karyawan ini tidak lagi tampil di menu Tim Saya atasannya')
             ->assertSee('Cek Akses Data admin')
+            ->assertSee('Jabatan dan Peran (Khusus Super Admin)')
+            ->assertSee('Masuk sebagai akun lain')
+            ->assertSee('Lihat Horizon (termasuk retry job)')
             ->assertDontSee('Minimal harus ada satu super admin')
             ->assertDontSee('Buka Menu Tim Saya')
             // SOP 1: ADMIN baru gagal tertutup ke badan usaha sendiri; super admin hanya dengan konfirmasi.
@@ -227,6 +230,7 @@ class DataAccessGuideTest extends TestCase
             ->assertSee('anggota tim boleh ditempatkan di area mana pun')
             ->assertSee('menambahkan area tersebut ke Akses Data Anda')
             ->assertDontSee('Cek Akses Data admin')
+            ->assertDontSee('Jabatan dan Peran (Khusus Super Admin)')
             ->assertDontSee('dan aktivitas anggota tim')
             ->assertDontSee('Belum dipilih')
             ->assertDontSee('XYZ-PUSAT')

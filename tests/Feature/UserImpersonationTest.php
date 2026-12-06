@@ -9,6 +9,7 @@ use App\Filament\Resources\Users\Pages\ListUsers;
 use App\Filament\Resources\Users\UserResource;
 use App\Models\Area;
 use App\Models\User;
+use App\Services\AccessRoleService;
 use App\Services\DataAccessService;
 use App\Support\AuditedImpersonateManager;
 use Filament\Actions\Testing\TestAction;
@@ -18,6 +19,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Log;
 use Livewire\Livewire;
 use Mockery;
+use Spatie\Permission\Models\Role;
 use STS\FilamentImpersonate\Actions\Impersonate;
 use STS\FilamentImpersonate\Facades\Impersonation;
 use Tests\Concerns\CreatesDataAccessFixtures;
@@ -80,6 +82,58 @@ class UserImpersonationTest extends TestCase
         $this->assertFalse($this->fixtureScopedAdmin('scoped_admin', $this->home, [$this->home])->canImpersonate());
         $this->assertFalse($this->fixtureUser('manager_home', 'MANAGER', $this->home)->canImpersonate());
         $this->assertFalse($this->staff->canImpersonate());
+    }
+
+    public function test_global_access_alone_is_not_enough_without_the_permission(): void
+    {
+        $superRole = Role::findByName(User::superAdminRoleName(), 'web');
+        $this->assertTrue($superRole->hasPermissionTo(User::IMPERSONATE_PERMISSION));
+
+        $superRole->revokePermissionTo(User::IMPERSONATE_PERMISSION);
+        $super = $this->super->fresh();
+
+        $this->assertTrue(DataAccessService::hasGlobalAccess($super));
+        $this->assertFalse($super->canImpersonate());
+
+        $this->actingAs($super);
+
+        Livewire::test(ListUsers::class)
+            ->assertCanSeeTableRecords([$this->staff])
+            ->assertActionHidden(TestAction::make('impersonate')->table($this->staff))
+            ->mountAction(TestAction::make('impersonate')->table($this->staff))
+            ->assertActionNotMounted()
+            ->call('callMountedAction');
+
+        Livewire::test(EditUser::class, ['record' => $this->staff->getRouteKey()])
+            ->assertActionHidden('impersonate')
+            ->mountAction('impersonate')
+            ->assertActionNotMounted()
+            ->call('callMountedAction');
+
+        $this->assertFalse((new Impersonate('impersonate'))->impersonate($this->staff->fresh()));
+        $this->assertFalse(Impersonation::isImpersonating());
+        $this->assertSame($super->getKey(), Filament::auth()->id());
+
+        $superRole->givePermissionTo(User::IMPERSONATE_PERMISSION);
+        $this->assertTrue($super->fresh()->canImpersonate());
+    }
+
+    public function test_the_permission_alone_is_not_enough_without_global_access(): void
+    {
+        // Admin badan usaha yang perannya dicentang di halaman Peran, dan karyawan dengan peran buatan sendiri.
+        Role::findByName(AccessRoleService::AREA_ADMIN, 'web')->givePermissionTo(User::IMPERSONATE_PERMISSION);
+        $scoped = $this->fixtureScopedAdmin('scoped_admin', $this->home, [$this->home]);
+        $manager = $this->fixtureUser('manager_home', 'MANAGER', $this->home);
+        $manager->assignRole(Role::create(['name' => 'Auditor', 'guard_name' => 'web'])->givePermissionTo(User::IMPERSONATE_PERMISSION));
+
+        foreach ([$scoped->fresh(), $manager->fresh()] as $actor) {
+            $this->assertTrue($actor->holdsPermission(User::IMPERSONATE_PERMISSION), $actor->username);
+            $this->assertFalse($actor->canImpersonate(), $actor->username);
+
+            $this->actingAs($actor);
+            $this->assertFalse((new Impersonate('impersonate'))->impersonate($this->staff->fresh()));
+            $this->assertSame($actor->getKey(), Filament::auth()->id());
+        }
     }
 
     public function test_action_is_hidden_and_blocked_for_an_actor_without_global_access(): void
@@ -298,6 +352,19 @@ class UserImpersonationTest extends TestCase
         $this->impersonate($this->super, $this->staff);
         $this->super->update(['data_access' => User::DATA_ACCESS_SELECTED]);
         $this->resetAccessMemos();
+
+        $this->get(route('filament-impersonate.leave'))
+            ->assertRedirect(Filament::getPanel('admin')->getLoginUrl());
+
+        $this->assertGuest();
+        $this->assertFalse(Impersonation::isImpersonating());
+        $this->assertNull(session('impersonate.back_to'));
+    }
+
+    public function test_leaving_logs_out_when_the_impersonator_lost_the_permission(): void
+    {
+        $this->impersonate($this->super, $this->staff);
+        Role::findByName(User::superAdminRoleName(), 'web')->revokePermissionTo(User::IMPERSONATE_PERMISSION);
 
         $this->get(route('filament-impersonate.leave'))
             ->assertRedirect(Filament::getPanel('admin')->getLoginUrl());

@@ -117,10 +117,10 @@ return [
      * When set to true, the method for checking permissions will be registered on the gate.
      * Set this to false if you want to implement custom logic for checking permissions.
      *
-     * dnd: sengaja false sampai fase 5.4. Hak akses masih diputuskan DataAccessService dan policy
-     * tulisan tangan; permission spatie belum dipakai di mana pun. Bila diaktifkan, setiap cek Gate
-     * membaca permission (query + cache) dan nama permission yang sama dengan ability polos akan
-     * melewati policy.
+     * dnd: sengaja false. Hak akses diputuskan DataAccessService dan policy tulisan tangan; lima
+     * permission custom (config/filament-shield.php) diperiksa langsung lewat User::holdsPermission(),
+     * bukan lewat Gate. Bila diaktifkan, setiap cek Gate membaca permission (query + cache) dan nama
+     * permission yang sama dengan ability polos akan melewati policy.
      */
 
     'register_permission_check_method' => false,
@@ -129,8 +129,12 @@ return [
      * When set to true, Laravel\Octane\Events\OperationTerminated event listener will be registered
      * this will refresh permissions on every TickTerminated, TaskTerminated and RequestTerminated
      * NOTE: This should not be needed in most cases, but an Octane/Vapor combination benefited from it.
+     *
+     * dnd: true. Produksi memakai Nginx + PHP-FPM, tempat listener ini tidak pernah terpasang; tetapi
+     * laravel/octane ada di composer dan permission sekarang menentukan akses (Horizon, Log Viewer,
+     * "Masuk sebagai"), jadi worker Octane tidak boleh menyimpan daftar permission lama di memori.
      */
-    'register_octane_reset_listener' => false,
+    'register_octane_reset_listener' => true,
 
     /*
      * Events will fire when a role or permission is assigned/unassigned:

@@ -245,7 +245,7 @@ class AccessDriverTest extends TestCase
                 $role->fresh()->update($change);
                 $this->fail('Role proyeksi tidak boleh diubah: '.json_encode($change));
             } catch (ValidationException $exception) {
-                $this->assertStringContainsString('dikelola otomatis', $exception->getMessage());
+                $this->assertSame('Nama role sistem tidak boleh diubah karena dipakai langsung oleh aplikasi.', $exception->getMessage());
             }
         }
 

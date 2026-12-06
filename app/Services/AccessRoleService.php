@@ -21,8 +21,9 @@ use Spatie\Permission\Models\Role;
  * Perhitungannya sengaja di PHP, bukan SQL: collation `_ci` menyamakan 'admin' dan 'ADMIN ', sedangkan
  * User::hasAdminJobLevel() membandingkan nama Jabatan secara persis.
  *
- * DataAccessService membaca dua role ini hanya bila access.driver = 'spatie' (fase 5.3); di mode 'legacy'
- * tidak ada kode yang membacanya. Role lain yang dibuat lewat halaman Peran tidak disentuh.
+ * DataAccessService membaca dua role ini hanya bila access.driver = 'spatie' (fase 5.3). Permission yang
+ * dipegang role `super_admin` (Horizon, Log Viewer, "Masuk sebagai") dibaca lewat role ini di kedua mode;
+ * lihat User::holdsPermission(). Role lain yang dibuat lewat halaman Peran tidak disentuh.
  */
 class AccessRoleService
 {

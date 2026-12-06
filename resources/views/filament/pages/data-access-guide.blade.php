@@ -215,6 +215,19 @@
                     </div>
                 @endif
             </x-filament::section>
+
+            <x-filament::section>
+                <x-slot name="heading">Jabatan dan Peran (Khusus Super Admin)</x-slot>
+
+                <ul class="list-disc space-y-1 pl-5 text-sm text-gray-700 dark:text-gray-300">
+                    <li><strong>Jabatan</strong> (menu <strong>Settings &gt; Jabatan</strong>) dan <strong>Akses Data</strong> pada form karyawan tetap menjadi satu-satunya cara memberi atau mencabut hak admin, seperti SOP di atas.</li>
+                    <li><strong>Peran</strong> (menu <strong>Settings &gt; Peran</strong>) hanya mengatur lima izin tambahan: <strong>Lihat Horizon (termasuk retry job)</strong>, <strong>Lihat Log Viewer</strong>, <strong>Unduh file log</strong>, <strong>Hapus file log</strong>, dan <strong>Masuk sebagai akun lain</strong>. Menu dan data lain tidak diatur dari halaman Peran.</li>
+                    <li>Peran <strong>super_admin</strong> dan <strong>Admin Badan Usaha</strong> terpasang otomatis mengikuti Jabatan ADMIN dan Akses Data. Keduanya tidak bisa diganti nama, dihapus, atau dipasang dengan tangan.</li>
+                    <li>Kelima izin hanya berlaku bagi super admin. Mencentangnya untuk Admin Badan Usaha atau peran lain tidak memberi akses apa pun; mencabut centangnya dari super_admin benar-benar mencabut akses itu dari semua super admin.</li>
+                    <li>Horizon dan Log Viewer hanya untuk akun dengan jangkauan data penuh yang memegang izin <strong>Lihat Horizon</strong> / <strong>Lihat Log Viewer</strong>; unduh dan hapus log butuh izin <strong>Unduh file log</strong> / <strong>Hapus file log</strong>. Tautannya ada di bagian bawah sidebar.</li>
+                    <li><strong>Masuk sebagai</strong> (menu Karyawan, tidak ada di Tim Saya) hanya untuk super admin yang memegang izin <strong>Masuk sebagai akun lain</strong>. Akun ADMIN (super admin maupun admin area) dan akun arsip tidak bisa dimasuki. Awal dan akhir setiap sesi tercatat di log aplikasi, dan tindakan selama sesi tercatat atas nama akun yang dimasuki.</li>
+                </ul>
+            </x-filament::section>
         @else
             <x-filament::section>
                 <x-slot name="heading">Pengaturan Akses Data</x-slot>

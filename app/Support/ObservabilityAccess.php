@@ -11,8 +11,8 @@ use Illuminate\Support\Facades\Gate;
 final class ObservabilityAccess
 {
     /**
-     * Nama permission Shield (sama di keempat aplikasi). dnd belum memakai Shield,
-     * jadi nama ini baru diperiksa mulai Fase 5; lihat granted().
+     * Nama permission Shield (sama di keempat aplikasi); dicentang di halaman Peran
+     * (config/filament-shield.php custom_permissions) dan diperiksa di granted().
      */
     public const VIEW_HORIZON = 'View:Horizon';
 
@@ -93,14 +93,13 @@ final class ObservabilityAccess
     }
 
     /**
-     * Horizon dan Log Viewer memuat data antrean/log dari seluruh badan usaha,
-     * jadi hanya akun dengan jangkauan data penuh (super admin) yang boleh membuka.
-     *
-     * Fase 5 (Shield) menambahkan syarat kedua di sini: `&& $user->checkPermissionTo($permission)`.
-     * Sampai saat itu $permission belum dipakai dan jangkauan data saja yang menentukan.
+     * Horizon dan Log Viewer memuat data antrean/log dari seluruh badan usaha, jadi permission Shield
+     * hanya berlaku bagi akun dengan jangkauan data penuh (super admin). Keduanya harus terpenuhi.
      */
     private static function granted(?Authenticatable $user, string $permission): bool
     {
-        return $user instanceof User && DataAccessService::hasGlobalAccess($user);
+        return $user instanceof User
+            && DataAccessService::hasGlobalAccess($user)
+            && $user->holdsPermission($permission);
     }
 }

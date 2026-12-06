@@ -108,13 +108,15 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Shield + spatie (fase 5.2). Hak akses tetap dari DataAccessService; role spatie hanya proyeksinya.
+     * Shield + spatie. Hak akses tetap dari DataAccessService; role spatie hanya proyeksinya. Permission
+     * hanya menambah syarat untuk Horizon, Log Viewer, dan "Masuk sebagai" (config/filament-shield.php).
      */
     protected function registerAccessRoles(): void
     {
         // shield:setup menganggap Shield sudah terpasang dan shield:install --fresh men-drop tabel;
         // generate/publish/seeder/super-admin menimpa policy dan resource atau memberi role dengan tangan.
         // Semuanya ditolak di setiap environment. Config dan migrasi diterbitkan lewat vendor:publish --tag.
+        // Baris permission dibuat `php artisan permissions:sync-super-role`, bukan shield:generate.
         FilamentShield::prohibitDestructiveCommands();
 
         // Tanpa policy ini setiap karyawan bisa mengelola role di /admin/shield/roles.
@@ -138,10 +140,13 @@ class AppServiceProvider extends ServiceProvider
         Role::updating(function (Role $role): void {
             if ($role->isDirty(['name', 'guard_name']) && AccessRoleService::isManagedRole((string) $role->getOriginal('name'))) {
                 throw ValidationException::withMessages([
-                    'data.name' => 'Peran ini dikelola otomatis; nama dan guard-nya tidak dapat diubah.',
+                    'data.name' => 'Nama role sistem tidak boleh diubah karena dipakai langsung oleh aplikasi.',
                 ]);
             }
         });
+
+        // Penjaga terakhir di model; di halaman Peran aksi hapusnya sudah disembunyikan RolePolicy.
+        Role::deleting(fn (Role $role): bool => ! AccessRoleService::isManagedRole((string) $role->name));
     }
 
     protected function logImpersonation(): void

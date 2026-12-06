@@ -1,6 +1,32 @@
 <?php
 
 declare(strict_types=1);
+use App\Filament\Pages\Dashboard as AppDashboard;
+use App\Filament\Pages\DataAccessGuide;
+use App\Filament\Pages\KpiStaffGuide;
+use App\Filament\Pages\KpiSupervisorGuide;
+use App\Filament\Pages\ScoringRulesGuide;
+use App\Filament\Pages\UserPositionGuide;
+use App\Filament\Resources\ApprovalRules\ApprovalRuleResource;
+use App\Filament\Resources\Areas\AreaResource;
+use App\Filament\Resources\AttendanceComponents\AttendanceComponentResource;
+use App\Filament\Resources\Attendances\AttendanceResource;
+use App\Filament\Resources\Cutpoints\CutpointResource;
+use App\Filament\Resources\Divisis\DivisiResource;
+use App\Filament\Resources\EmployeeReviews\EmployeeReviewResource;
+use App\Filament\Resources\JobLevels\JobLevelResource;
+use App\Filament\Resources\KpiCategories\KpiCategoryResource;
+use App\Filament\Resources\KpiDescriptions\KpiDescriptionResource;
+use App\Filament\Resources\KpiReminderSettings\KpiReminderSettingResource;
+use App\Filament\Resources\Kpis\KpiResource;
+use App\Filament\Resources\Positions\PositionResource;
+use App\Filament\Resources\ScoringRules\ScoringRuleResource;
+use App\Filament\Resources\TeamMembers\TeamMemberResource;
+use App\Filament\Resources\Users\UserResource;
+use App\Filament\Resources\WorkJournals\WorkJournalResource;
+use App\Models\User;
+use App\Support\ObservabilityAccess;
+use Apriansyahrs\MekayaTheme\Auth\MekayaChangePassword;
 use BezhanSalleh\FilamentShield\Resources\Roles\RoleResource;
 use Filament\Pages\Dashboard;
 use Filament\Widgets\AccountWidget;
@@ -23,11 +49,13 @@ return [
         'slug' => 'shield/roles',
         'show_model_path' => true,
         'cluster' => null,
+        // Hanya permission custom di bawah yang diperiksa kode; resource, halaman, dan widget
+        // dikeluarkan dari katalog (lihat 'exclude'), jadi tab-nya tidak ditampilkan.
         'tabs' => [
-            'pages' => true,
-            'widgets' => true,
-            'resources' => true,
-            'custom_permissions' => false,
+            'pages' => false,
+            'widgets' => false,
+            'resources' => false,
+            'custom_permissions' => true,
         ],
     ],
 
@@ -173,7 +201,9 @@ return [
     */
 
     'localization' => [
-        'enabled' => false,
+        // Label permission custom dari resources/lang/vendor/filament-shield; tanpa ini Shield
+        // mengubah kapitalisasi label di 'custom_permissions'.
+        'enabled' => true,
         'key' => 'filament-shield::filament-shield.resource_permission_prefixes_labels',
     ],
 
@@ -191,16 +221,30 @@ return [
     'resources' => [
         'subject' => 'model',
         'manage' => [
-            RoleResource::class => [
-                'viewAny',
-                'view',
-                'create',
-                'update',
-                'delete',
-            ],
-        ],
-        'exclude' => [
             //
+        ],
+        // Semua resource: aksesnya diputuskan policy di app/Policies (DataAccessService), bukan permission.
+        // Resource baru wajib ditambahkan di sini (dijaga ShieldPermissionCatalogTest).
+        'exclude' => [
+            ApprovalRuleResource::class,
+            AreaResource::class,
+            AttendanceComponentResource::class,
+            AttendanceResource::class,
+            CutpointResource::class,
+            DivisiResource::class,
+            EmployeeReviewResource::class,
+            JobLevelResource::class,
+            KpiCategoryResource::class,
+            KpiDescriptionResource::class,
+            KpiReminderSettingResource::class,
+            KpiResource::class,
+            PositionResource::class,
+            // Halaman Peran diatur App\Policies\RolePolicy (hanya super admin), bukan permission *:Role.
+            RoleResource::class,
+            ScoringRuleResource::class,
+            TeamMemberResource::class,
+            UserResource::class,
+            WorkJournalResource::class,
         ],
     ],
 
@@ -218,8 +262,16 @@ return [
     'pages' => [
         'subject' => 'class',
         'prefix' => 'view',
+        // Semua halaman: tidak ada yang diperiksa lewat permission. Halaman baru wajib ditambahkan di sini.
         'exclude' => [
             Dashboard::class,
+            AppDashboard::class,
+            DataAccessGuide::class,
+            KpiStaffGuide::class,
+            KpiSupervisorGuide::class,
+            MekayaChangePassword::class,
+            ScoringRulesGuide::class,
+            UserPositionGuide::class,
         ],
     ],
 
@@ -257,7 +309,12 @@ return [
     |
     */
 
-    'custom_permissions' => [],
+    // Satu-satunya permission yang diperiksa kode. Jangkauan data penuh tetap syarat pertama
+    // (App\Support\ObservabilityAccess, App\Models\User::canImpersonate()).
+    'custom_permissions' => [
+        ...ObservabilityAccess::shieldPermissions(),
+        User::IMPERSONATE_PERMISSION => 'Masuk sebagai akun lain',
+    ],
 
     /*
     |--------------------------------------------------------------------------

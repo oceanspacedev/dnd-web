@@ -54,7 +54,11 @@ class AccessRoleProjectionTest extends TestCase
             Role::query()->orderBy('name')->pluck('guard_name', 'name')->all(),
         );
         $this->assertSame(self::SUPER, config('filament-shield.super_admin.name'));
-        $this->assertSame(0, DB::table('permissions')->count());
+        // Hanya lima permission custom yang dibuat (permissions:sync-super-role); shield:generate tidak pernah jalan.
+        $this->assertSame(
+            ['Delete:LogViewer', 'Download:LogViewer', 'Impersonate:User', 'View:Horizon', 'View:LogViewer'],
+            DB::table('permissions')->orderBy('name')->pluck('name')->all(),
+        );
     }
 
     public function test_each_kind_of_account_gets_the_role_of_the_legacy_rule(): void
@@ -433,7 +437,11 @@ class AccessRoleProjectionTest extends TestCase
         $this->assertTrue(Schema::hasTable('roles'));
         $this->assertSame([self::SUPER], $this->rolesOf($super));
         $this->assertSame([], $this->rolesOf($staff));
-        $this->assertSame(0, DB::table('permissions')->count());
+        // Hanya lima permission custom yang dibuat (permissions:sync-super-role); shield:generate tidak pernah jalan.
+        $this->assertSame(
+            ['Delete:LogViewer', 'Download:LogViewer', 'Impersonate:User', 'View:Horizon', 'View:LogViewer'],
+            DB::table('permissions')->orderBy('name')->pluck('name')->all(),
+        );
         $this->assertFileDoesNotExist(app_path('Policies/PermissionPolicy.php'));
     }
 

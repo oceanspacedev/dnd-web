@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Schema;
@@ -44,6 +45,9 @@ class User extends Authenticatable implements FilamentUser, HasName
 
     /** Admin hanya melihat badan usaha di relasi dataAccessAreas. */
     public const DATA_ACCESS_SELECTED = 'selected';
+
+    /** Permission Shield untuk aksi "Masuk sebagai" (sama di keempat aplikasi). */
+    public const IMPERSONATE_PERMISSION = 'Impersonate:User';
 
     /** data_access diisi eksplisit sejak penyimpanan terakhir (fill, update, forceFill, atau assignment). */
     private bool $dataAccessAssigned = false;
@@ -200,11 +204,34 @@ class User extends Authenticatable implements FilamentUser, HasName
     }
 
     /**
-     * Masuk sebagai akun lain (Filament Impersonate): hanya admin dengan akses seluruh badan usaha.
+     * Nama role spatie yang memegang semua permission (lihat `php artisan permissions:sync-super-role`).
+     */
+    public static function superAdminRoleName(): string
+    {
+        return (string) config('filament-shield.super_admin.name');
+    }
+
+    /**
+     * Permission Shield lewat role spatie (atau langsung), di kedua nilai config('access.driver'): role
+     * `super_admin` diproyeksikan ke akun di kedua mode. Tidak ada Gate::before, jadi hanya baris permission
+     * yang menentukan. False bila permission-nya belum dibuat atau tabel spatie belum ada (jeda deploy).
+     */
+    public function holdsPermission(string $permission): bool
+    {
+        try {
+            return $this->checkPermissionTo($permission);
+        } catch (QueryException) {
+            return false;
+        }
+    }
+
+    /**
+     * Masuk sebagai akun lain (Filament Impersonate): admin dengan akses seluruh badan usaha yang memegang
+     * permission `Impersonate:User`.
      */
     public function canImpersonate(): bool
     {
-        return DataAccessService::hasGlobalAccess($this);
+        return DataAccessService::hasGlobalAccess($this) && $this->holdsPermission(self::IMPERSONATE_PERMISSION);
     }
 
     /**

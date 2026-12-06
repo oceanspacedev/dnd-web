@@ -4,7 +4,9 @@ namespace Tests\Feature;
 
 use App\Models\JobLevel;
 use App\Models\User;
+use App\Support\ObservabilityAccess;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class LogViewerAccessTest extends TestCase
@@ -47,6 +49,18 @@ class LogViewerAccessTest extends TestCase
 
         $this->withSession([
             auth('web')->getName() => $staff->getAuthIdentifier(),
+        ])->withHeader('Referer', 'https://dnd.example.test/log-viewer')
+            ->get('https://dnd.example.test/log-viewer/api/folders')
+            ->assertForbidden();
+    }
+
+    public function test_global_admin_without_the_permission_cannot_call_log_viewer_api(): void
+    {
+        $admin = $this->userWithRole('ADMIN', 'admin-log-viewer');
+        Role::findByName(User::superAdminRoleName(), 'web')->revokePermissionTo(ObservabilityAccess::VIEW_LOG_VIEWER);
+
+        $this->withSession([
+            auth('web')->getName() => $admin->getAuthIdentifier(),
         ])->withHeader('Referer', 'https://dnd.example.test/log-viewer')
             ->get('https://dnd.example.test/log-viewer/api/folders')
             ->assertForbidden();
