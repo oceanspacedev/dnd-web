@@ -96,7 +96,33 @@ class DataAccessService
                 ->where('guard_name', AccessRoleService::GUARD));
         }
 
-        return $usersQuery->{$method}('role', fn (Builder $role) => $role->where('name', User::ROLE_ADMIN));
+        // Nama Jabatan dicocokkan di PHP, sama persis dengan User::hasAdminJobLevel(): collation `_ci` MySQL
+        // menyamakan 'admin' dan 'ADMIN ' dengan 'ADMIN', sehingga penjaga super admin terakhir bisa menghitung
+        // akun yang sebenarnya bukan admin sebagai pengganti.
+        $adminJobLevelIds = self::adminJobLevelIds();
+        $column = $usersQuery->qualifyColumn('role_id');
+
+        if ($exclude) {
+            return $usersQuery->where(fn (Builder $account) => $account
+                ->whereNull($column)
+                ->orWhereNotIn($column, $adminJobLevelIds));
+        }
+
+        return $usersQuery->whereIn($column, $adminJobLevelIds);
+    }
+
+    /**
+     * Id Jabatan yang namanya persis ADMIN (kapital dan spasi ikut dibandingkan).
+     *
+     * @return list<int|string>
+     */
+    public static function adminJobLevelIds(): array
+    {
+        return JobLevel::query()
+            ->where('name', User::ROLE_ADMIN)
+            ->get(['id', 'name'])
+            ->filter(static fn (JobLevel $jobLevel): bool => $jobLevel->name === User::ROLE_ADMIN)
+            ->modelKeys();
     }
 
     /**

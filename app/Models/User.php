@@ -27,6 +27,7 @@ use InvalidArgumentException;
 use Laravel\Sanctum\HasApiTokens;
 use Spatie\Permission\Exceptions\PermissionDoesNotExist;
 use Spatie\Permission\Traits\HasRoles;
+use Throwable;
 
 class User extends Authenticatable implements FilamentUser, HasName
 {
@@ -229,11 +230,16 @@ class User extends Authenticatable implements FilamentUser, HasName
 
     /**
      * Permission master data (`Create:X`, `Update:X`, `Delete:X`; daftar di App\Support\MasterDataPermissions),
-     * dipanggil policy setelah aturan jangkauan data lolos. Berbeda dari holdsPermission(): selama baris
-     * permission-nya belum ada (jeda deploy antara `git pull` dan `migrate`, atau tabel spatie belum ada)
-     * syarat ini belum berlaku, supaya admin tidak kehilangan hak tulis master data di jeda itu. Begitu barisnya
-     * ada, hanya pemegangnya yang lolos. Kelonggaran ini hanya untuk key master data; key lain dijawab
-     * holdsPermission().
+     * dipanggil policy setelah aturan jangkauan data lolos. Berbeda dari holdsPermission(): di masa transisi
+     * deploy (antara `git pull` dan `migrate`) syarat ini belum berlaku, supaya admin tidak kehilangan hak tulis
+     * master data di jeda itu. Masa transisi hanya dua keadaan yang dipastikan secara eksplisit:
+     *
+     * - baris permission-nya belum dibuat (PermissionDoesNotExist), atau
+     * - tabel permission spatie belum ada (dicek ke skema, bukan disimpulkan dari query yang gagal).
+     *
+     * Kegagalan lain saat membaca permission (koneksi, kunci, tabel rusak) berarti tidak bisa dipastikan, jadi
+     * ditolak. Begitu barisnya ada, hanya pemegangnya yang lolos. Kelonggaran ini hanya untuk key master data;
+     * key lain dijawab holdsPermission().
      */
     public function holdsMasterDataPermission(string $permission): bool
     {
@@ -244,11 +250,25 @@ class User extends Authenticatable implements FilamentUser, HasName
         // Hanya keberadaan barisnya yang menentukan kelonggaran; pemegangnya tetap dijawab holdsPermission().
         try {
             $this->filterPermission($permission);
-        } catch (PermissionDoesNotExist|QueryException) {
+        } catch (PermissionDoesNotExist) {
             return true;
+        } catch (QueryException) {
+            return self::permissionTableIsMissing();
         }
 
         return $this->holdsPermission($permission);
+    }
+
+    /**
+     * Tabel permission spatie belum dibuat (migrasi belum jalan). False bila skemanya sendiri tidak bisa dibaca.
+     */
+    private static function permissionTableIsMissing(): bool
+    {
+        try {
+            return ! Schema::hasTable((string) config('permission.table_names.permissions', 'permissions'));
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     /**
@@ -262,7 +282,8 @@ class User extends Authenticatable implements FilamentUser, HasName
 
     /**
      * Boleh dimasuki oleh akun yang sedang login: bukan akun ADMIN (termasuk admin area), bisa masuk panel,
-     * dan jangkauan datanya berada di dalam jangkauan akun yang sedang login. Tabel Karyawan memanggilnya per baris.
+     * jangkauan datanya berada di dalam jangkauan akun yang sedang login, dan semua permission-nya juga dipegang
+     * akun yang sedang login. Tabel Karyawan memanggilnya per baris.
      */
     public function canBeImpersonated(): bool
     {
@@ -274,8 +295,26 @@ class User extends Authenticatable implements FilamentUser, HasName
             }
 
             return $this->canAccessPanel(Filament::getCurrentOrDefaultPanel())
-                && DataAccessService::coversReachOf($impersonator, $this);
+                && DataAccessService::coversReachOf($impersonator, $this)
+                && $this->hasNoPermissionBeyond($impersonator);
         });
+    }
+
+    /**
+     * Semua permission akun ini (langsung maupun lewat role spatie) juga dipegang $impersonator. Tidak ada
+     * Gate::before di dnd: permission role `super_admin` bisa dicabut di halaman Peran, jadi super admin pun
+     * dibandingkan baris per baris. Bila permission tidak bisa dibaca, jawabannya tidak.
+     */
+    private function hasNoPermissionBeyond(self $impersonator): bool
+    {
+        try {
+            return $this->getAllPermissions()
+                ->pluck('name')
+                ->diff($impersonator->getAllPermissions()->pluck('name'))
+                ->isEmpty();
+        } catch (QueryException) {
+            return false;
+        }
     }
 
     /**

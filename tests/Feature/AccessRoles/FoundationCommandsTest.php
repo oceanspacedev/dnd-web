@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schema;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -211,6 +212,65 @@ class FoundationCommandsTest extends TestCase
         // Data pribadi: hanya id dan username.
         $this->assertStringNotContainsString((string) $this->staff->nama_lengkap, $output);
         $this->assertStringNotContainsString('@', $output);
+    }
+
+    public function test_foundation_audit_runs_on_the_schema_before_the_foundation_migrations(): void
+    {
+        $darkini = $this->fixtureUser('darkini', 'STAFF', $this->fixtureArea('COO'));
+        $this->useSchemaBeforeFoundationMigrations();
+
+        $exit = Artisan::call('foundation:audit');
+        $output = Artisan::output();
+
+        $this->assertSame(0, $exit, $output);
+        $this->assertStringNotContainsString('GAGAL', $output);
+
+        // Identitas akun akses khusus terlihat walau pivot spatie belum ada.
+        $this->assertMatchesRegularExpression('/\| '.$darkini->id.'\s+\| darkini\s+\| STAFF\s+\| aktif\s+\| tabel permission belum ada\s+\|/', $output);
+        $this->assertMatchesRegularExpression('/\| '.$this->staff->id.'\s+\| staff\s+\| STAFF\s+\| aktif\s+\| tabel permission belum ada\s+\|/', $output);
+        $this->assertSame(3, (int) $this->staff->id);
+
+        // Data Jabatan dibaca dari tabel `roles` lama.
+        $this->assertStringContainsString('[ADMIN]', $output);
+        $this->assertMatchesRegularExpression('/\| \[all\]\s+\| 1\s+\| 0\s+\| super_admin\s+\|/', $output);
+        $this->assertMatchesRegularExpression('/\| \[selected\]\s+\| 1\s+\| 0\s+\| Admin Badan Usaha\s+\|/', $output);
+        $this->assertStringContainsString('0 akun; tanpa Jabatan (role_id NULL): 0 akun.', $output);
+
+        // Yang bergantung pada tabel spatie dilewati dengan alasan, bukan dianggap lolos.
+        $this->assertStringContainsString('dilewati: tabel role spatie belum ada', $output);
+    }
+
+    public function test_foundation_audit_fails_when_a_required_check_cannot_run(): void
+    {
+        $this->useSchemaBeforeFoundationMigrations();
+        Schema::disableForeignKeyConstraints();
+        Schema::drop('roles');
+        Schema::enableForeignKeyConstraints();
+
+        $exit = Artisan::call('foundation:audit');
+        $output = Artisan::output();
+
+        $this->assertSame(1, $exit, $output);
+        $this->assertStringContainsString('== Akun akses khusus (username darkini, user id 3) ==', $output);
+        $this->assertStringContainsString('GAGAL: tabel master Jabatan tidak ditemukan', $output);
+        $this->assertStringContainsString('Audit belum lengkap', $output);
+        // Blok sesudahnya tetap dicetak.
+        $this->assertStringContainsString('== Dicek manual di server ==', $output);
+    }
+
+    /**
+     * Skema production sebelum rilis fondasi: tanpa tabel spatie, master Jabatan masih bernama `roles`.
+     */
+    private function useSchemaBeforeFoundationMigrations(): void
+    {
+        Schema::disableForeignKeyConstraints();
+        foreach (['role_has_permissions', 'model_has_roles', 'model_has_permissions', 'roles', 'permissions'] as $table) {
+            Schema::drop($table);
+        }
+        Schema::rename('job_levels', 'roles');
+        Schema::enableForeignKeyConstraints();
+        $this->app->forgetScopedInstances();
+        $this->resetAccessMemos();
     }
 
     /**

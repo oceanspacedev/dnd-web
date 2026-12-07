@@ -18,10 +18,13 @@ use BezhanSalleh\FilamentShield\Resources\Roles\Pages\EditRole;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\Sanctum;
 use Livewire\Livewire;
+use RuntimeException;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -230,6 +233,32 @@ class MasterDataPermissionTest extends TestCase
             $this->assertTrue(Gate::forUser($super)->allows('delete', $this->area));
             $this->assertFalse(Gate::forUser($this->scoped)->allows('update', $this->area));
         }
+    }
+
+    public function test_a_failed_permission_read_refuses_the_write_once_the_tables_exist(): void
+    {
+        // Tabel dan baris permission sudah ada, tetapi bacaannya gagal (koneksi putus, kunci, tabel rusak).
+        $broken = new class extends User
+        {
+            protected $table = 'users';
+
+            public function filterPermission($permission, ?string $guardName = null): Permission
+            {
+                throw new QueryException('sqlite', 'select * from "permissions"', [], new RuntimeException('server has gone away'));
+            }
+        };
+        $super = $broken->newQuery()->findOrFail($this->super->getKey());
+
+        foreach (['Create:Area', 'Update:Area', 'Delete:Area'] as $permission) {
+            $this->assertFalse($super->holdsMasterDataPermission($permission), $permission);
+        }
+
+        // Akun yang sama tanpa gangguan tetap lolos.
+        $this->assertTrue($this->freshSuper()->holdsMasterDataPermission('Update:Area'));
+
+        // Skema yang tidak bisa dibaca juga bukan masa transisi.
+        Schema::shouldReceive('hasTable')->andThrow(new RuntimeException('server has gone away'));
+        $this->assertFalse($super->holdsMasterDataPermission('Update:Area'));
     }
 
     public function test_the_api_inherits_the_permission_requirement(): void

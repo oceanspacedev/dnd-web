@@ -27,13 +27,22 @@ class FoundationAuditCommand extends Command
 
     private const CUTPOINT_USER_ID = 3;
 
+    /** Ada pemeriksaan wajib yang tidak bisa dijalankan. */
+    private bool $requiredCheckFailed = false;
+
     /**
-     * Hanya membaca: query builder dan config, tanpa cache spatie, tanpa menulis apa pun. Pemeriksaan yang
-     * tidak bisa jalan (tabel belum ada, bukan MySQL) mencetak `dilewati: <alasan>` dan perintah tetap exit 0.
-     * Data pribadi yang dicetak hanya id dan username.
+     * Hanya membaca: query builder dan config, tanpa cache spatie, tanpa menulis apa pun. Data pribadi yang
+     * dicetak hanya id dan username.
+     *
+     * Bisa dijalankan sebelum maupun sesudah migrasi fondasi: master Jabatan dibaca dari `job_levels`, atau dari
+     * `roles` lama selama rename belum jalan (lihat jobLevelTable()). Pemeriksaan tambahan yang tidak bisa jalan
+     * (tabel spatie belum ada, bukan MySQL) mencetak `dilewati: <alasan>`. Pemeriksaan wajib (data Jabatan dan
+     * akun akses khusus, yang diminta runbook sebelum rename) mencetak `GAGAL: <alasan>` dan perintah exit 1.
      */
     public function handle(AccessRoleService $accessRoles): int
     {
+        $this->requiredCheckFailed = false;
+
         $this->block('APP_ENV', fn () => $this->line((string) config('app.env')));
 
         $this->block('Cache, antrean, dan prefix (nilai config)', fn () => $this->table(['Config', 'Nilai'], [
@@ -97,8 +106,8 @@ class FoundationAuditCommand extends Command
             count(PruneStalePermissionsCommand::stale()).' permission usang (rinciannya: php artisan permissions:prune-stale).',
         ));
 
-        $this->block('Jabatan', function (): void {
-            $levels = DB::table('job_levels')->orderBy('id')->get();
+        $this->requiredBlock('Jabatan', function (): void {
+            $levels = DB::table($this->jobLevelTable())->orderBy('id')->get();
             $users = DB::table('users')->selectRaw('role_id, count(*) as total')->groupBy('role_id')->pluck('total', 'role_id');
 
             $this->table(['ID', 'Nama', 'Level', 'Akun (termasuk yang dihapus)'], $levels->map(static fn (object $level): array => [
@@ -109,8 +118,8 @@ class FoundationAuditCommand extends Command
             ])->all());
         });
 
-        $this->block('Nama Jabatan kembar (beda kapital) atau berspasi di awal/akhir', function (): void {
-            $levels = DB::table('job_levels')->orderBy('id')->get(['id', 'name']);
+        $this->requiredBlock('Nama Jabatan kembar (beda kapital) atau berspasi di awal/akhir', function (): void {
+            $levels = DB::table($this->jobLevelTable())->orderBy('id')->get(['id', 'name']);
             $groups = $levels->groupBy(static fn (object $level): string => mb_strtolower(trim((string) $level->name)));
             $rows = [];
 
@@ -132,7 +141,7 @@ class FoundationAuditCommand extends Command
             $this->tableOrNone(['ID', 'Nama', 'Catatan'], $rows);
         });
 
-        $this->block('Akun Jabatan ADMIN per data_access', function (): void {
+        $this->requiredBlock('Akun Jabatan ADMIN per data_access', function (): void {
             $rows = DB::table('users')
                 ->whereIn('role_id', $this->adminJobLevelIds())
                 ->selectRaw('data_access, sum(case when deleted_at is null then 1 else 0 end) as aktif, sum(case when deleted_at is null then 0 else 1 end) as dihapus')
@@ -154,10 +163,10 @@ class FoundationAuditCommand extends Command
             $this->tableOrNone(['data_access', 'Aktif', 'Dihapus', 'Diperlakukan sebagai'], $rows);
         });
 
-        $this->block('users.role_id yatim (Jabatan tidak ada)', function (): void {
+        $this->requiredBlock('users.role_id yatim (Jabatan tidak ada)', function (): void {
             $orphans = DB::table('users')
                 ->whereNotNull('role_id')
-                ->whereNotIn('role_id', DB::table('job_levels')->select('id'))
+                ->whereNotIn('role_id', DB::table($this->jobLevelTable())->select('id'))
                 ->orderBy('id');
 
             $this->line((clone $orphans)->count().' akun; tanpa Jabatan (role_id NULL): '
@@ -187,23 +196,29 @@ class FoundationAuditCommand extends Command
             $this->tableOrNone(['ID', 'Nama aturan', 'Status'], $rows);
         });
 
-        $this->block('Akun akses khusus (username darkini, user id 3)', function (): void {
+        $this->requiredBlock('Akun akses khusus (username darkini, user id 3)', function (): void {
+            // Identitas akun tidak bergantung pada tabel spatie: sebelum migrasi pun dua akun ini harus terlihat.
+            $grantsReadable = Schema::hasTable($this->permissionTable('permissions'))
+                && Schema::hasTable($this->permissionTable('model_has_permissions'));
+
             $rows = DB::table('users')
-                ->leftJoin('job_levels', 'job_levels.id', '=', 'users.role_id')
+                ->leftJoin($this->jobLevelTable().' as job_level', 'job_level.id', '=', 'users.role_id')
                 ->where(fn (Builder $query) => $query
                     ->whereRaw('LOWER(users.username) = ?', [self::ATTENDANCE_USERNAME])
                     ->orWhere('users.id', self::CUTPOINT_USER_ID))
                 ->orderBy('users.id')
-                ->get(['users.id', 'users.username', 'users.deleted_at', 'job_levels.name as job_level'])
+                ->get(['users.id', 'users.username', 'users.deleted_at', 'job_level.name as job_level'])
                 ->map(fn (object $row): array => [
                     $row->id,
                     $row->username,
                     $row->job_level ?? '-',
                     $row->deleted_at === null ? 'aktif' : 'dihapus',
-                    implode(', ', array_filter([
-                        $this->holdsDirectly((int) $row->id, AttendancePolicy::MANAGE_ALL_PERMISSION),
-                        $this->holdsDirectly((int) $row->id, CutpointPolicy::MANAGE_TEAM_PERMISSION),
-                    ])) ?: '-',
+                    $grantsReadable
+                        ? (implode(', ', array_filter([
+                            $this->holdsDirectly((int) $row->id, AttendancePolicy::MANAGE_ALL_PERMISSION),
+                            $this->holdsDirectly((int) $row->id, CutpointPolicy::MANAGE_TEAM_PERMISSION),
+                        ])) ?: '-')
+                        : 'tabel permission belum ada',
                 ])
                 ->all();
 
@@ -248,7 +263,7 @@ class FoundationAuditCommand extends Command
 
             $column = DB::table('information_schema.COLUMNS')
                 ->where('TABLE_SCHEMA', DB::connection()->getDatabaseName())
-                ->where('TABLE_NAME', 'job_levels')
+                ->where('TABLE_NAME', $this->jobLevelTable())
                 ->where('COLUMN_NAME', 'name')
                 ->first(['COLLATION_NAME as collation', 'CHARACTER_SET_NAME as charset']);
 
@@ -303,6 +318,13 @@ class FoundationAuditCommand extends Command
             $this->line('- Cron (schedule:run), supervisor Horizon, dan log server.');
         });
 
+        if ($this->requiredCheckFailed) {
+            $this->newLine();
+            $this->error('Audit belum lengkap: ada pemeriksaan wajib yang gagal. Jangan lanjutkan migrasi sebelum diperbaiki.');
+
+            return self::FAILURE;
+        }
+
         return self::SUCCESS;
     }
 
@@ -319,6 +341,41 @@ class FoundationAuditCommand extends Command
         } catch (Throwable $exception) {
             $this->line('dilewati: '.str($exception->getMessage())->squish()->limit(200));
         }
+    }
+
+    /**
+     * Pemeriksaan yang harus jalan di skema lama maupun baru. Kegagalannya tidak boleh terlihat seperti lolos.
+     *
+     * @param  Closure(): mixed  $check
+     */
+    private function requiredBlock(string $title, Closure $check): void
+    {
+        $this->newLine();
+        $this->line("== {$title} ==");
+
+        try {
+            $check();
+        } catch (Throwable $exception) {
+            $this->requiredCheckFailed = true;
+            $this->error('GAGAL: '.str($exception->getMessage())->squish()->limit(200));
+        }
+    }
+
+    /**
+     * Tabel master Jabatan: `job_levels`, atau `roles` selama migrasi rename (2026_12_06_100000) belum jalan.
+     * `roles` yang punya kolom guard_name adalah tabel spatie, bukan master Jabatan.
+     */
+    private function jobLevelTable(): string
+    {
+        if (Schema::hasTable('job_levels')) {
+            return 'job_levels';
+        }
+
+        if (Schema::hasTable('roles') && ! Schema::hasColumn('roles', 'guard_name')) {
+            return 'roles';
+        }
+
+        throw new RuntimeException('tabel master Jabatan tidak ditemukan (job_levels maupun roles lama)');
     }
 
     /**
@@ -361,7 +418,7 @@ class FoundationAuditCommand extends Command
      */
     private function adminJobLevelIds(): array
     {
-        return DB::table('job_levels')
+        return DB::table($this->jobLevelTable())
             ->get(['id', 'name'])
             ->filter(static fn (object $level): bool => $level->name === User::ROLE_ADMIN)
             ->pluck('id')

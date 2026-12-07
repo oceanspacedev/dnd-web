@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\Log;
 use Livewire\Livewire;
 use Mockery;
 use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 use STS\FilamentImpersonate\Actions\Impersonate;
 use STS\FilamentImpersonate\Facades\Impersonation;
 use Tests\Concerns\CreatesDataAccessFixtures;
@@ -254,6 +255,35 @@ class UserImpersonationTest extends TestCase
         // Tanpa akses badan usaha dan tanpa tim, tidak ada yang terjangkau.
         $this->assertFalse(DataAccessService::coversReachOf($this->staff, $outside));
         $this->assertFalse(DataAccessService::coversReachOf(null, $this->staff));
+    }
+
+    public function test_the_target_may_not_hold_a_permission_the_actor_lacks(): void
+    {
+        $this->actingAs($this->super);
+        $this->assertTrue($this->staff->canBeImpersonated());
+
+        // Permission langsung yang tidak dipegang actor.
+        $direct = $this->fixtureDirectPermission($this->fixtureUser('staff_direct', 'STAFF', $this->home), 'Khusus:Uji');
+        $this->assertFalse($direct->fresh()->canBeImpersonated());
+        $this->assertFalse((new Impersonate('impersonate'))->impersonate($direct->fresh()));
+        $this->assertFalse(Impersonation::isImpersonating());
+
+        // Permission lewat role buatan sendiri yang juga dipegang role actor: boleh.
+        $role = Role::create(['name' => 'Pengelola Master', 'guard_name' => 'web']);
+        $role->givePermissionTo('Update:Area');
+        $viaRole = $this->fixtureUser('staff_role', 'STAFF', $this->home);
+        $viaRole->assignRole($role);
+        $this->assertTrue($viaRole->fresh()->canBeImpersonated());
+
+        // Kotak itu dicabut dari role super_admin di halaman Peran: tidak ada Gate::before, jadi actor kini kurang.
+        Role::findByName(User::superAdminRoleName(), 'web')->revokePermissionTo('Update:Area');
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $this->resetAccessMemos();
+        $this->actingAs($this->super->fresh());
+
+        $this->assertTrue($this->super->fresh()->canImpersonate());
+        $this->assertFalse($viaRole->fresh()->canBeImpersonated());
+        $this->assertTrue($this->staff->fresh()->canBeImpersonated());
     }
 
     public function test_entering_switches_the_user_and_is_logged(): void

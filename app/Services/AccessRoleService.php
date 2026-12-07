@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\JobLevel;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -82,7 +83,8 @@ class AccessRoleService
     /**
      * Menyamakan role spatie satu user dengan aturan lama. Mengembalikan true bila ada yang diubah.
      *
-     * Jabatan dibaca ulang dari database: relasi `role` yang sudah dimuat bisa basi setelah role_id diganti.
+     * Atribut dan relasi pada $user tidak dipakai: user, Jabatan, dan role terpasangnya dibaca ulang dengan
+     * kunci baris di transaksi yang menulis pivot (lihat projectLocked()).
      */
     public function project(User $user): bool
     {
@@ -90,11 +92,8 @@ class AccessRoleService
             return false;
         }
 
-        $subject = $user->withoutRelations()->load('role');
         $roleIds = $this->roleIds();
-        $actual = $this->assignedRoles([$subject->getKey()], $roleIds)[$subject->getKey()] ?? [];
-
-        $changed = $this->apply($subject, self::expectedRole($subject), $actual, $roleIds);
+        $changed = $this->projectLocked($user->getKey(), $roleIds);
 
         if ($changed) {
             $user->unsetRelation('roles');
@@ -121,7 +120,10 @@ class AccessRoleService
                 $assigned = $this->assignedRoles($users->modelKeys(), $roleIds);
 
                 foreach ($users as $user) {
-                    $this->apply($user, self::expectedRole($user), $assigned[$user->getKey()] ?? [], $roleIds);
+                    // Bacaan chunk hanya penyaring; yang ditulis dihitung ulang di bawah kunci baris.
+                    if (($assigned[$user->getKey()] ?? []) !== array_filter([self::expectedRole($user)])) {
+                        $this->projectLocked($user->getKey(), $roleIds);
+                    }
                 }
             });
     }
@@ -174,8 +176,9 @@ class AccessRoleService
                         'actual' => $actual,
                     ];
 
+                    // Bacaan chunk bisa basi saat akun diedit bersamaan; yang ditulis dihitung ulang di bawah kunci baris.
                     if (! $dryRun) {
-                        $this->apply($user, $expected, $actual, $roleIds);
+                        $this->projectLocked($user->getKey(), $roleIds);
                     }
                 }
             });
@@ -184,36 +187,55 @@ class AccessRoleService
     }
 
     /**
-     * @param  list<string>  $actual  role proyeksi yang sekarang terpasang
+     * Mengunci baris user, lalu membaca ulang user, Jabatan, dan role proyeksi terpasangnya di transaksi yang
+     * sama dengan penulisan pivot. Dua penyimpanan yang bertumpang tindih (mis. impor dan edit akun) jadi
+     * berurutan, dan yang terakhir selalu memproyeksikan data_access dan role_id yang sudah tersimpan, bukan
+     * atribut model yang dimuat sebelumnya. Cabut dan pasang dalam satu transaksi: tidak ada saat user memegang
+     * dua role proyeksi atau tanpa role.
+     *
+     * Jabatan dan pivot dibaca dengan kunci juga supaya MySQL (REPEATABLE READ) memberi data terkini, bukan
+     * snapshot transaksi pemanggil. Percobaan ulang saat deadlock hanya berlaku bila ini transaksi terluar.
+     *
      * @param  array<string, int|string>  $roleIds  id role proyeksi; dilengkapi bila role belum ada
      */
-    private function apply(User $user, ?string $expected, array $actual, array &$roleIds): bool
+    private function projectLocked(int|string $userId, array &$roleIds): bool
     {
-        if ($actual === array_filter([$expected])) {
-            return false;
-        }
+        return DB::transaction(function () use ($userId, &$roleIds): bool {
+            $subject = User::withTrashed()->lockForUpdate()->find($userId);
 
-        if ($expected !== null && ! isset($roleIds[$expected])) {
-            $this->ensureRoles();
-            $roleIds = $this->roleIds();
-        }
+            if (! $subject instanceof User) {
+                return false;
+            }
 
-        // Cabut dan pasang dalam satu transaksi: tidak ada saat user memegang dua role proyeksi atau tanpa role.
-        DB::transaction(function () use ($user, $expected, $actual, $roleIds): void {
+            $subject->setRelation('role', filled($subject->role_id)
+                ? JobLevel::query()->sharedLock()->find($subject->role_id)
+                : null);
+
+            $expected = self::expectedRole($subject);
+
+            if ($expected !== null && ! isset($roleIds[$expected])) {
+                $this->ensureRoles();
+                $roleIds = $this->roleIds();
+            }
+
+            $actual = $this->assignedRoles([$userId], $roleIds, lock: true)[$userId] ?? [];
+
+            if ($actual === array_filter([$expected])) {
+                return false;
+            }
+
             $remove = array_diff($actual, [$expected]);
 
             if ($remove !== []) {
-                $user->roles()->detach(array_values(array_intersect_key($roleIds, array_flip($remove))));
+                $subject->roles()->detach(array_values(array_intersect_key($roleIds, array_flip($remove))));
             }
 
             if ($expected !== null && ! in_array($expected, $actual, true)) {
-                $user->roles()->attach($roleIds[$expected]);
+                $subject->roles()->attach($roleIds[$expected]);
             }
-        });
 
-        $user->unsetRelation('roles');
-
-        return true;
+            return true;
+        }, 3);
     }
 
     /**
@@ -223,7 +245,7 @@ class AccessRoleService
      * @param  array<string, int|string>  $roleIds
      * @return array<int|string, list<string>>
      */
-    private function assignedRoles(array $userIds, array $roleIds): array
+    private function assignedRoles(array $userIds, array $roleIds, bool $lock = false): array
     {
         if ($roleIds === [] || $userIds === []) {
             return [];
@@ -238,6 +260,7 @@ class AccessRoleService
             ->where('model_type', (new User)->getMorphClass())
             ->whereIn($morphKey, $userIds)
             ->whereIn($pivotRole, array_values($roleIds))
+            ->when($lock, static fn ($query) => $query->lockForUpdate())
             ->get([$morphKey, $pivotRole])
             ->each(function (object $row) use (&$assigned, $names, $morphKey, $pivotRole): void {
                 $assigned[$row->{$morphKey}][] = $names[$row->{$pivotRole}];

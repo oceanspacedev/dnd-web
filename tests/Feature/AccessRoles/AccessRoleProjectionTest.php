@@ -172,6 +172,77 @@ class AccessRoleProjectionTest extends TestCase
         $this->assertParity();
     }
 
+    public function test_projection_reads_the_stored_account_not_the_attributes_of_a_stale_model(): void
+    {
+        $admin = $this->fixtureGlobalAdmin('super', $this->home);
+        $stale = User::query()->with('role')->findOrFail($admin->id);
+
+        // Edit lain (mis. form akun saat impor berjalan) membatasi akses setelah model ini dimuat.
+        DB::table('users')->where('id', $admin->id)->update(['data_access' => User::DATA_ACCESS_SELECTED]);
+        $this->assertSame(User::DATA_ACCESS_ALL, $stale->data_access);
+
+        $this->assertTrue(app(AccessRoleService::class)->project($stale));
+        $this->assertSame([self::AREA_ADMIN], $this->rolesOf($admin));
+
+        // Jabatan diganti di tempat lain: atribut role_id dan relasi yang dimuat masih ADMIN.
+        DB::table('users')->where('id', $admin->id)->update(['role_id' => $this->fixtureRole('STAFF')->id]);
+        $this->assertSame(User::ROLE_ADMIN, $stale->role->name);
+
+        $this->assertTrue(app(AccessRoleService::class)->project($stale));
+        $this->assertSame([], $this->rolesOf($admin));
+        $this->assertFalse(app(AccessRoleService::class)->project($stale));
+
+        $this->assertParity();
+    }
+
+    public function test_sync_writes_what_is_stored_when_the_account_changes_after_the_chunk_was_read(): void
+    {
+        $admin = $this->fixtureGlobalAdmin('super', $this->home);
+        DB::table('model_has_roles')->where('model_id', $admin->id)->delete();
+
+        // Meniru edit akun yang ter-commit di antara bacaan chunk dan penulisan pivot.
+        $restricted = false;
+        DB::listen(function ($query) use (&$restricted, $admin): void {
+            if ($restricted || ! str_contains($query->sql, 'model_has_roles')) {
+                return;
+            }
+
+            $restricted = true;
+            DB::table('users')->where('id', $admin->id)->update(['data_access' => User::DATA_ACCESS_SELECTED]);
+        });
+
+        app(AccessRoleService::class)->syncAll();
+
+        $this->assertTrue($restricted);
+        $this->assertSame([self::AREA_ADMIN], $this->rolesOf($admin));
+        $this->assertParity();
+    }
+
+    public function test_renaming_a_job_level_projects_from_the_stored_account(): void
+    {
+        $admin = $this->fixtureGlobalAdmin('super', $this->home);
+        $level = $this->fixtureRole('ADMIN');
+        DB::table('job_levels')->where('id', $level->id)->update(['name' => 'PENGELOLA']);
+        DB::table('model_has_roles')->where('model_id', $admin->id)->delete();
+        DB::table('job_levels')->where('id', $level->id)->update(['name' => 'ADMIN']);
+
+        // Akses dibatasi di antara bacaan chunk dan penulisan pivot.
+        $restricted = false;
+        DB::listen(function ($query) use (&$restricted, $admin): void {
+            if ($restricted || ! str_contains($query->sql, 'model_has_roles')) {
+                return;
+            }
+
+            $restricted = true;
+            DB::table('users')->where('id', $admin->id)->update(['data_access' => User::DATA_ACCESS_SELECTED]);
+        });
+
+        app(AccessRoleService::class)->projectJobLevel($level->id);
+
+        $this->assertTrue($restricted);
+        $this->assertSame([self::AREA_ADMIN], $this->rolesOf($admin));
+    }
+
     public function test_saves_that_cannot_change_the_role_do_not_touch_the_spatie_tables(): void
     {
         $super = $this->fixtureGlobalAdmin('super', $this->home);
