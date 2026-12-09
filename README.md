@@ -2,9 +2,10 @@
   <img src="public/icon.svg" alt="Logo DnD" width="150">
 </p>
 
-<h1 align="center">DnD Web</h1>
+<h1 align="center">DnD</h1>
 
 <p align="center">
+  <strong>Do and Done</strong><br>
   Aplikasi internal untuk mengelola struktur karyawan, KPI bulanan, aktivitas kerja,
   kehadiran, penilaian, jurnal harian, approval, leaderboard, dan reminder.
 </p>
@@ -14,7 +15,7 @@ DnD menyediakan dua jalur penggunaan:
 - **Admin panel Filament** di `/admin` untuk operasional berbasis web.
 - **REST API v1** di `/api/v1` untuk integrasi dengan aplikasi lain.
 
-Bahasa utama aplikasi adalah Bahasa Indonesia dan seluruh perhitungan waktu menggunakan zona waktu `Asia/Jakarta`.
+Bahasa utama aplikasi adalah Bahasa Indonesia (locale `id`) dan seluruh perhitungan waktu memakai zona waktu `Asia/Jakarta`.
 
 > [!IMPORTANT]
 > DnD adalah aplikasi internal. API memakai autentikasi Sanctum dan endpoint domain utama menerapkan pemeriksaan role/scope untuk resource yang dapat mengubah atau menampilkan data per karyawan. Resource Filament umumnya memakai policy dan scoped query, tetapi custom widget, action, import, dan export belum semuanya memiliki guard yang setara. Jangan membuka aplikasi ke klien yang tidak tepercaya sebelum audit authorization selesai.
@@ -23,7 +24,7 @@ Bahasa utama aplikasi adalah Bahasa Indonesia dan seluruh perhitungan waktu meng
 
 - [Tujuan dan scope](#tujuan-dan-scope)
 - [Fitur utama](#fitur-utama)
-- [Role, hierarchy, dan hak akses](#role-hierarchy-dan-hak-akses)
+- [Role dan hak akses](#role-dan-hak-akses)
 - [Cara kerja aplikasi](#cara-kerja-aplikasi)
 - [Arsitektur](#arsitektur)
 - [Tech stack](#tech-stack)
@@ -32,9 +33,9 @@ Bahasa utama aplikasi adalah Bahasa Indonesia dan seluruh perhitungan waktu meng
 - [Menjalankan aplikasi](#menjalankan-aplikasi)
 - [API dan dokumentasi](#api-dan-dokumentasi)
 - [Scheduler dan reminder KPI](#scheduler-dan-reminder-kpi)
+- [Deployment](#deployment)
 - [Workflow development](#workflow-development)
 - [Testing dan quality check](#testing-dan-quality-check)
-- [Deployment](#deployment)
 - [Batasan dan technical debt](#batasan-dan-technical-debt)
 - [Troubleshooting](#troubleshooting)
 
@@ -86,7 +87,7 @@ Ketersediaan modul pada setiap surface saat ini:
 > [!NOTE]
 > **Activity** dan **Work Journal** adalah dua konsep berbeda. Activity menyimpan task terstruktur harian, mingguan, dan bulanan beserta status; log bertingkat saat ini khusus daily activity. Work Journal menyimpan uraian pekerjaan bebas per hari untuk riwayat dan rekap.
 
-## Role, hierarchy, dan hak akses
+## Role dan hak akses
 
 Role awal dari seeder adalah `ADMIN`, `STAFF`, `TEAM LEADER`, `COORDINATOR`, `MANAGER`, `CHIEF`, dan `BOD`.
 
@@ -733,6 +734,48 @@ Command operasional lain:
 
 Jangan menjalankan `kpi:clean-duplicates` tanpa `--dry-run` sebelum backup dan review hasil, karena mode aktual mengubah relasi serta melakukan soft delete data.
 
+## Deployment
+
+Aplikasi di-deploy sebagai aplikasi Laravel biasa (Nginx + PHP-FPM, MySQL/MariaDB, Redis untuk Horizon) lewat **VitoDeploy**, tanpa Docker. Dua situs Vito dari repository yang sama:
+
+| Situs Vito | Branch | Deploy saat |
+|---|---|---|
+| staging | `staging` | push/merge ke `staging` |
+| production | `main` | merge PR `staging -> main` |
+
+### Deploy script
+
+**Deployment Script** kedua situs di Vito:
+
+```bash
+bash deploy.sh
+```
+
+[`deploy.sh`](deploy.sh) menarik branch checkout situs itu (`git pull --ff-only`), `composer install --no-dev`, `npm ci && npm run build`, `php artisan migrate --force`, `php artisan optimize`, lalu `php artisan horizon:terminate` agar worker memuat kode baru. Nyalakan **Auto Deployment** pada kedua situs, sehingga push ke `staging` men-deploy staging dan merge ke `main` men-deploy production. Deploy pertama jalankan manual dari Vito setelah `.env` terisi.
+
+### Kebutuhan server
+
+- PHP 8.3+ dengan extension pada [Prasyarat](#prasyarat), termasuk `pcntl`, `posix`, dan `redis` (`phpredis`), serta Node.js 20.19+ atau 22.12+ untuk build Vite.
+- MySQL 8+ atau MariaDB, Redis (Horizon). `.env` staging dan production harus berbeda: database, `APP_URL`, `APP_KEY`.
+- **Worker**: daemon/supervisor Vito untuk `php artisan horizon` (tepat satu per server).
+- **Scheduler**: cron setiap menit, lihat [Production scheduler](#production-scheduler).
+- Setelah deploy pertama: `/up`, login panel, upload/import, export queue, dan `php artisan kpi:send-reminders --dry-run`. Aktifkan backup database terjadwal dan uji restore. Review `config/cors.php` (saat ini origin `*`).
+
+### Catatan upgrade deployment existing
+
+- Migration kompatibilitas mengganti nama tabel `password_resets` menjadi `password_reset_tokens`, menetapkan `email` sebagai primary key, dan menyelaraskan kolom nama token Sanctum dengan schema Laravel 12/Sanctum 4. Karena reset password dinonaktifkan, token reset lama dibersihkan saat constraint primary key diterapkan.
+- Migration baru menyediakan tabel cache (`cache` dan `cache_locks`), `sessions`, serta `jobs` sesuai default Laravel 12. Pastikan tabel bernama sama belum dibuat manual sebelum migration dijalankan.
+- Ganti environment `CACHE_DRIVER` menjadi `CACHE_STORE` dan `FILESYSTEM_DRIVER` menjadi `FILESYSTEM_DISK` sebelum menjalankan cache konfigurasi. Default proyek memakai session/cache `database`, queue Redis + Horizon, dan filesystem `local`. Deployment yang sebelumnya mengandalkan Redis+S3 untuk session/cache/disk harus mengisi `SESSION_DRIVER=redis`, `CACHE_STORE=redis`, `FILESYSTEM_DISK=s3`, dan `SESSION_CONNECTION=session` secara eksplisit. Pengguna dari session lama akan perlu login kembali satu kali.
+- Default prefix cache/Redis dan nama cookie session sekarang mengikuti skeleton Laravel 12. Pengguna akan login ulang dan cache lama tidak lagi terbaca setelah deploy, kecuali nilai lama dipertahankan eksplisit melalui `CACHE_PREFIX`, `REDIS_PREFIX`, dan `SESSION_COOKIE`.
+- Root disk `local` Laravel 12 berada di `storage/app/private`, sedangkan instalasi lama dapat menyimpan file langsung di `storage/app`. Bila pindah ke S3, inventarisasi seluruh `storage/app`, lalu salin file bisnis private/public ke bucket dengan prefix serta visibility yang sesuai; verifikasi checksum/jumlah object dan backup sumber terlebih dahulu. File import dan `livewire-tmp` bersifat sementara dan tidak perlu dimigrasikan.
+- Bila histori export lama harus tetap dapat diunduh setelah pindah ke S3, pindahkan object `filament_exports/{export-id}` dan ubah `exports.file_disk` dari `local` ke `s3` hanya setelah tiap object terverifikasi. Jika histori tidak dipertahankan, hapus/expire record dan file lama sesuai kebijakan retensi.
+- Setelah mengubah disk atau driver session/cache/queue, jalankan `php artisan app:storage-probe` dan `php artisan optimize:clear`, lalu ulangi smoke test login, upload/import, export, queue, scheduler, dan reminder dry-run.
+- Migration akses data `2026_10_17_090000_add_data_access_to_users_table` menambah `users.data_access` (default `all`, sehingga admin lama tetap melihat seluruh badan usaha) dan pivot `user_area_access`. Bila migration ini di-rollback, admin dengan akses `selected` beserta badan usahanya disimpan di tabel `user_area_access_rollback_backup` dan dipulihkan otomatis saat `migrate` berikutnya, agar admin badan usaha tertentu tidak diam-diam menjadi super admin. Jangan hapus tabel itu selama rollback. Admin yang dibuat atau dipromosikan selama rollback mendapat default `all` seperti saat deploy pertama; periksa daftar admin setelah migrate ulang.
+
+- **Shield + spatie (rilis terpisah setelah rename `roles` -> `job_levels`).** Migrasi `2026_12_06_110000_create_permission_tables` membuat tabel `roles`, `permissions`, dan tiga pivot; ia menolak jalan sebelum DDL apa pun bila masih ada tabel `roles` tanpa kolom `guard_name` (master Jabatan belum di-rename). `2026_12_06_110100_project_access_roles` membuat peran `super_admin` dan `Admin Badan Usaha` lalu memasangnya ke semua akun. Backup database dulu dan jalankan deploy di dalam `php artisan down`: `deploy.sh` menarik kode sebelum `migrate`, dan di jeda itu menghapus permanen sebuah akun gagal karena tabel pivot belum ada. Setelah deploy: `php artisan access:sync-roles --dry-run` harus melaporkan 0 selisih, jumlah `super_admin` dan `Admin Badan Usaha` harus sama dengan daftar admin yang dikenal, `/admin/shield/roles` terbuka untuk super admin dan 403 untuk akun lain, dan `/admin/roles` (Jabatan) tetap berjalan. Rollback berurutan terbalik: migrasi permission dulu, baru rename Jabatan (`down()` rename menolak selama tabel `roles` spatie masih ada).
+- **Permission Horizon, Log Viewer, dan "Masuk sebagai".** Migrasi `2026_12_06_120000_sync_super_role_permissions` menjalankan `php artisan permissions:sync-super-role`: lima permission dibuat dan diberikan ke peran `super_admin`. Sejak kode rilis ini aktif sampai migrasi itu selesai (jeda `git pull` -> `migrate` di `deploy.sh`), super admin tidak bisa membuka Horizon/Log Viewer, tidak melihat aksi "Masuk sebagai", dan sesi "Masuk sebagai" yang sedang berjalan diakhiri saat pelakunya kembali; akses lain tidak terpengaruh. Setelah deploy jalankan `php artisan permissions:sync-super-role` sekali lagi (harus melaporkan `0 permission dibuat, 0 permission ditambahkan`), lalu periksa sebagai super admin: tautan Horizon dan Log Viewer tampil di sidebar, aksi "Masuk sebagai" tampil di menu Karyawan, dan halaman Peran berisi tab resource (master data) dan tab permission custom. Migrasinya tidak punya rollback data: permission yang sudah diberikan dibiarkan.
+- **Akses khusus dan master data menjadi permission.** Migrasi `2026_12_06_130000_grant_special_access_and_master_data_permissions` menjalankan `permissions:sync-super-role`, memberi permission master data ke `Admin Badan Usaha`, dan memberi `ManageAll:Attendance` langsung ke akun ber-username `darkini` serta `ManageTeam:Cutpoint` langsung ke user id 3 (termasuk bila akunnya diarsipkan; dilewati bila akunnya tidak ada). Sebelum deploy jalankan `php artisan foundation:audit` dan pastikan blok "Akun akses khusus" menampilkan kedua akun yang dimaksud. Di jeda `git pull` -> `migrate` kedua akun itu sementara kehilangan akses khususnya (kembali begitu migrasi selesai); master data tidak terpengaruh. Setelah deploy: `permissions:sync-super-role` melaporkan `0 permission dibuat, 0 permission ditambahkan`, `foundation:audit` menampilkan permission khusus pada kedua akun, `permissions:prune-stale` melaporkan tidak ada permission usang, dan super admin tetap bisa menambah/mengubah/menghapus master data. `down()` hanya mencabut pemberian langsung ke kedua akun itu; kode lama kembali membaca username dan id.
+
 ## Workflow development
 
 Konvensi branch repository saat README ini diperbarui:
@@ -817,48 +860,6 @@ composer audit
 npm run build
 npm audit
 ```
-
-## Deployment
-
-Aplikasi di-deploy sebagai aplikasi Laravel biasa (Nginx + PHP-FPM, MySQL/MariaDB, Redis untuk Horizon) lewat **VitoDeploy**, tanpa Docker. Dua situs Vito dari repository yang sama:
-
-| Situs Vito | Branch | Deploy saat |
-|---|---|---|
-| staging | `staging` | push/merge ke `staging` |
-| production | `main` | merge PR `staging -> main` |
-
-### Deploy script
-
-**Deployment Script** kedua situs di Vito:
-
-```bash
-bash deploy.sh
-```
-
-[`deploy.sh`](deploy.sh) menarik branch checkout situs itu (`git pull --ff-only`), `composer install --no-dev`, `npm ci && npm run build`, `php artisan migrate --force`, `php artisan optimize`, lalu `php artisan horizon:terminate` agar worker memuat kode baru. Nyalakan **Auto Deployment** pada kedua situs, sehingga push ke `staging` men-deploy staging dan merge ke `main` men-deploy production. Deploy pertama jalankan manual dari Vito setelah `.env` terisi.
-
-### Kebutuhan server
-
-- PHP 8.3+ dengan extension pada [Prasyarat](#prasyarat), termasuk `pcntl`, `posix`, dan `redis` (`phpredis`), serta Node.js 20.19+ atau 22.12+ untuk build Vite.
-- MySQL 8+ atau MariaDB, Redis (Horizon). `.env` staging dan production harus berbeda: database, `APP_URL`, `APP_KEY`.
-- **Worker**: daemon/supervisor Vito untuk `php artisan horizon` (tepat satu per server).
-- **Scheduler**: cron setiap menit, lihat [Production scheduler](#production-scheduler).
-- Setelah deploy pertama: `/up`, login panel, upload/import, export queue, dan `php artisan kpi:send-reminders --dry-run`. Aktifkan backup database terjadwal dan uji restore. Review `config/cors.php` (saat ini origin `*`).
-
-### Catatan upgrade deployment existing
-
-- Migration kompatibilitas mengganti nama tabel `password_resets` menjadi `password_reset_tokens`, menetapkan `email` sebagai primary key, dan menyelaraskan kolom nama token Sanctum dengan schema Laravel 12/Sanctum 4. Karena reset password dinonaktifkan, token reset lama dibersihkan saat constraint primary key diterapkan.
-- Migration baru menyediakan tabel cache (`cache` dan `cache_locks`), `sessions`, serta `jobs` sesuai default Laravel 12. Pastikan tabel bernama sama belum dibuat manual sebelum migration dijalankan.
-- Ganti environment `CACHE_DRIVER` menjadi `CACHE_STORE` dan `FILESYSTEM_DRIVER` menjadi `FILESYSTEM_DISK` sebelum menjalankan cache konfigurasi. Default proyek memakai session/cache `database`, queue Redis + Horizon, dan filesystem `local`. Deployment yang sebelumnya mengandalkan Redis+S3 untuk session/cache/disk harus mengisi `SESSION_DRIVER=redis`, `CACHE_STORE=redis`, `FILESYSTEM_DISK=s3`, dan `SESSION_CONNECTION=session` secara eksplisit. Pengguna dari session lama akan perlu login kembali satu kali.
-- Default prefix cache/Redis dan nama cookie session sekarang mengikuti skeleton Laravel 12. Pengguna akan login ulang dan cache lama tidak lagi terbaca setelah deploy, kecuali nilai lama dipertahankan eksplisit melalui `CACHE_PREFIX`, `REDIS_PREFIX`, dan `SESSION_COOKIE`.
-- Root disk `local` Laravel 12 berada di `storage/app/private`, sedangkan instalasi lama dapat menyimpan file langsung di `storage/app`. Bila pindah ke S3, inventarisasi seluruh `storage/app`, lalu salin file bisnis private/public ke bucket dengan prefix serta visibility yang sesuai; verifikasi checksum/jumlah object dan backup sumber terlebih dahulu. File import dan `livewire-tmp` bersifat sementara dan tidak perlu dimigrasikan.
-- Bila histori export lama harus tetap dapat diunduh setelah pindah ke S3, pindahkan object `filament_exports/{export-id}` dan ubah `exports.file_disk` dari `local` ke `s3` hanya setelah tiap object terverifikasi. Jika histori tidak dipertahankan, hapus/expire record dan file lama sesuai kebijakan retensi.
-- Setelah mengubah disk atau driver session/cache/queue, jalankan `php artisan app:storage-probe` dan `php artisan optimize:clear`, lalu ulangi smoke test login, upload/import, export, queue, scheduler, dan reminder dry-run.
-- Migration akses data `2026_10_17_090000_add_data_access_to_users_table` menambah `users.data_access` (default `all`, sehingga admin lama tetap melihat seluruh badan usaha) dan pivot `user_area_access`. Bila migration ini di-rollback, admin dengan akses `selected` beserta badan usahanya disimpan di tabel `user_area_access_rollback_backup` dan dipulihkan otomatis saat `migrate` berikutnya, agar admin badan usaha tertentu tidak diam-diam menjadi super admin. Jangan hapus tabel itu selama rollback. Admin yang dibuat atau dipromosikan selama rollback mendapat default `all` seperti saat deploy pertama; periksa daftar admin setelah migrate ulang.
-
-- **Shield + spatie (rilis terpisah setelah rename `roles` -> `job_levels`).** Migrasi `2026_12_06_110000_create_permission_tables` membuat tabel `roles`, `permissions`, dan tiga pivot; ia menolak jalan sebelum DDL apa pun bila masih ada tabel `roles` tanpa kolom `guard_name` (master Jabatan belum di-rename). `2026_12_06_110100_project_access_roles` membuat peran `super_admin` dan `Admin Badan Usaha` lalu memasangnya ke semua akun. Backup database dulu dan jalankan deploy di dalam `php artisan down`: `deploy.sh` menarik kode sebelum `migrate`, dan di jeda itu menghapus permanen sebuah akun gagal karena tabel pivot belum ada. Setelah deploy: `php artisan access:sync-roles --dry-run` harus melaporkan 0 selisih, jumlah `super_admin` dan `Admin Badan Usaha` harus sama dengan daftar admin yang dikenal, `/admin/shield/roles` terbuka untuk super admin dan 403 untuk akun lain, dan `/admin/roles` (Jabatan) tetap berjalan. Rollback berurutan terbalik: migrasi permission dulu, baru rename Jabatan (`down()` rename menolak selama tabel `roles` spatie masih ada).
-- **Permission Horizon, Log Viewer, dan "Masuk sebagai".** Migrasi `2026_12_06_120000_sync_super_role_permissions` menjalankan `php artisan permissions:sync-super-role`: lima permission dibuat dan diberikan ke peran `super_admin`. Sejak kode rilis ini aktif sampai migrasi itu selesai (jeda `git pull` -> `migrate` di `deploy.sh`), super admin tidak bisa membuka Horizon/Log Viewer, tidak melihat aksi "Masuk sebagai", dan sesi "Masuk sebagai" yang sedang berjalan diakhiri saat pelakunya kembali; akses lain tidak terpengaruh. Setelah deploy jalankan `php artisan permissions:sync-super-role` sekali lagi (harus melaporkan `0 permission dibuat, 0 permission ditambahkan`), lalu periksa sebagai super admin: tautan Horizon dan Log Viewer tampil di sidebar, aksi "Masuk sebagai" tampil di menu Karyawan, dan halaman Peran berisi tab resource (master data) dan tab permission custom. Migrasinya tidak punya rollback data: permission yang sudah diberikan dibiarkan.
-- **Akses khusus dan master data menjadi permission.** Migrasi `2026_12_06_130000_grant_special_access_and_master_data_permissions` menjalankan `permissions:sync-super-role`, memberi permission master data ke `Admin Badan Usaha`, dan memberi `ManageAll:Attendance` langsung ke akun ber-username `darkini` serta `ManageTeam:Cutpoint` langsung ke user id 3 (termasuk bila akunnya diarsipkan; dilewati bila akunnya tidak ada). Sebelum deploy jalankan `php artisan foundation:audit` dan pastikan blok "Akun akses khusus" menampilkan kedua akun yang dimaksud. Di jeda `git pull` -> `migrate` kedua akun itu sementara kehilangan akses khususnya (kembali begitu migrasi selesai); master data tidak terpengaruh. Setelah deploy: `permissions:sync-super-role` melaporkan `0 permission dibuat, 0 permission ditambahkan`, `foundation:audit` menampilkan permission khusus pada kedua akun, `permissions:prune-stale` melaporkan tidak ada permission usang, dan super admin tetap bisa menambah/mengubah/menghapus master data. `down()` hanya mencabut pemberian langsung ke kedua akun itu; kode lama kembali membaca username dan id.
 
 ## Batasan dan technical debt
 
