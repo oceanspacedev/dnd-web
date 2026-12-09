@@ -197,7 +197,7 @@ class FoundationCommandsTest extends TestCase
         $this->assertStringContainsString('Paritas: 1 selisih.', $output);
         $this->assertStringContainsString('Driver: sqlite', $output);
         $this->assertSame(2, substr_count($output, 'dilewati: hanya untuk MySQL/MariaDB (driver sekarang: sqlite)'));
-        $this->assertStringContainsString('laravel/octane terpasang', $output);
+        $this->assertStringContainsString('Runtime: Nginx + PHP-FPM', $output);
 
         // Hanya membaca: tidak ada baris yang berubah, tidak ada query tulis, tidak ada job.
         $this->assertSame($counts, $this->rowCounts());

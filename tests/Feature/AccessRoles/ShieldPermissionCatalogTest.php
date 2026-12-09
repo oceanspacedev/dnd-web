@@ -322,7 +322,7 @@ class ShieldPermissionCatalogTest extends TestCase
 
         $this->assertFalse(config('permission.register_permission_check_method'));
         $this->assertFalse(config('filament-shield.super_admin.define_via_gate'));
-        $this->assertTrue(config('permission.register_octane_reset_listener'));
+        $this->assertFalse(config('permission.register_octane_reset_listener'));
     }
 
     public function test_a_super_admin_is_still_refused_by_the_locked_scoring_rules(): void

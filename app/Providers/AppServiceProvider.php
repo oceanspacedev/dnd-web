@@ -50,7 +50,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        // Octane resets scoped bindings between requests and queue jobs.
+        // Scoped bindings keep memoized state within one request or queue job.
         $this->app->scoped(AccessRoleService::class);
         $this->app->scoped(ApprovalResolverService::class);
         $this->app->scoped(ApprovalScopeService::class);

@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\DB;
  *                                          aturan tim (ApprovalScopeService) masing-masing.
  *
  * Pakai service ini, bukan cek nama role 'ADMIN' / role_id 1, setiap kali menentukan
- * data karyawan mana yang terlihat. Memo per request lewat scoped binding (aman untuk Octane).
+ * data karyawan mana yang terlihat. Memo per request lewat scoped binding.
  *
  * "Siapa ADMIN / super admin" dibaca menurut config('access.driver') (env ACCESS_DRIVER):
  * - 'legacy' (default): Jabatan ADMIN + users.data_access, seperti di atas.

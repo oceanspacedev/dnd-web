@@ -8,8 +8,8 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
- * Aturan aktif (beserta atasannya) dan divisi yang sudah dibaca dimemo per request lewat scoped binding (aman
- * untuk Octane): form Karyawan menghitung saran atasan beberapa kali per render, dan sinkronisasi massal
+ * Aturan aktif (beserta atasannya) dan divisi yang sudah dibaca dimemo per request lewat scoped binding:
+ * form Karyawan menghitung saran atasan beberapa kali per render, dan sinkronisasi massal
  * menghitungnya per karyawan. Memo dibuang saat aturan, divisi, atau karyawan disimpan/dihapus
  * (AppServiceProvider), jadi saran selalu dihitung dari data terbaru.
  */

@@ -12,7 +12,6 @@ use Illuminate\Console\Command;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Laravel\Octane\Octane;
 use RuntimeException;
 use Throwable;
 
@@ -312,8 +311,7 @@ class FoundationAuditCommand extends Command
         });
 
         $this->block('Dicek manual di server', function (): void {
-            $this->line('- Runtime: laravel/octane '.(class_exists(Octane::class) ? 'terpasang' : 'tidak terpasang')
-                .' di composer; apakah production berjalan dengan Nginx + PHP-FPM atau Octane dilihat dari supervisor/systemd.');
+            $this->line('- Runtime: Nginx + PHP-FPM; periksa service PHP-FPM di server.');
             $this->line('- Redis/cache dipakai bersama staging dan production atau tidak: bandingkan prefix dan nomor database di atas pada kedua server.');
             $this->line('- Cron (schedule:run), supervisor Horizon, dan log server.');
         });

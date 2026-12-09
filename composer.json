@@ -17,7 +17,6 @@
         "laravel/ai": "^1.0",
         "laravel/framework": "^13.0",
         "laravel/horizon": "^5.34",
-        "laravel/octane": "^2.18",
         "laravel/sanctum": "^4.0",
         "laravel/tinker": "^3.0",
         "league/flysystem-aws-s3-v3": "^3.25.1",
@@ -29,16 +28,14 @@
         "stechstudio/filament-impersonate": "^5.6"
     },
     "require-dev": {
-        "driftingly/rector-laravel": "^2.0",
         "fakerphp/faker": "^1.23",
         "fruitcake/laravel-debugbar": "^4.4",
-        "larastan/larastan": "^3.3",
-        "laravel/pail": "^1.2.2",
-        "laravel/pint": "^1.24",
+        "laravel/boost": "^2.10",
+        "laravel/pail": "^1.2.5",
+        "laravel/pint": "^1.27",
         "mockery/mockery": "^1.6",
         "nunomaduro/collision": "^8.6",
-        "phpunit/phpunit": "^12.5",
-        "rector/rector": "^2.0"
+        "phpunit/phpunit": "^12.5"
     },
     "autoload": {
         "psr-4": {

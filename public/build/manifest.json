@@ -8,12 +8,6 @@
     "src": "resources/css/app.css",
     "isEntry": true
   },
-  "resources/js/app.js": {
-    "file": "assets/app-BGduvzoz.js",
-    "name": "app",
-    "src": "resources/js/app.js",
-    "isEntry": true
-  },
   "vendor/kungfufafa/mekaya-theme/resources/css/theme.css": {
     "file": "assets/theme-BA7MD6Bi.css",
     "name": "theme",

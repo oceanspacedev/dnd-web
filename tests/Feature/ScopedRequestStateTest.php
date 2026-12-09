@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
-class OctaneRequestStateTest extends TestCase
+class ScopedRequestStateTest extends TestCase
 {
     use RefreshDatabase;
 
