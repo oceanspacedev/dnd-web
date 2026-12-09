@@ -615,7 +615,7 @@ Queue default adalah `redis`. Jalankan Horizon saat fitur yang mengantrekan job 
 php artisan horizon
 ```
 
-Sebagai alternatif, `composer run dev` menjalankan server Laravel, Horizon, Pail (log di terminal), dan Vite bersama-sama.
+Sebagai alternatif, `composer run dev` menjalankan server Laravel, Horizon, Pail (log di terminal), dan Vite bersama-sama. Perintah ini memanggil `php artisan dev`, yang di macOS dan Linux butuh Node.js 22.13+ (`@laravel/multiplex`).
 
 Horizon dan Log Viewer hanya untuk akun dengan jangkauan data penuh yang memegang permission `View:Horizon` / `View:LogViewer`; unduh dan hapus log butuh `Download:LogViewer` / `Delete:LogViewer`. Jangkauan data penuh berarti super admin (`ADMIN` dengan akses seluruh badan usaha); permission-nya dicentang di **Settings > Peran** dan secara bawaan hanya dipegang peran `super_admin` (lihat [Jabatan dan Peran](#jabatan-dan-peran-role-spatie)). Tautan keduanya ada di bagian bawah sidebar panel `/admin` dan hanya tampil bagi akun yang berhak.
 

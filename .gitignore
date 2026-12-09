@@ -1,11 +1,14 @@
+# Bagian bersama: sama di dnd-web, gais-web, helpdesk-web, lms-web dan ontime-web (kerangka Laravel 13),
+# kecuali /public/build yang di dnd-web tidak diabaikan karena hasil build ikut di-commit.
 *.log
 .DS_Store
 .env
-.env.*
-!.env.example
+.env.backup
+.env.production
 .phpactor.json
 .phpunit.result.cache
-/.fleet
+/.codex
+/.cursor/
 /.idea
 /.nova
 /.phpunit.cache
@@ -13,16 +16,20 @@
 /.zed
 /auth.json
 /node_modules
+/public/fonts-manifest.dev.json
 /public/hot
 /public/storage
 /storage/*.key
 /storage/pail
 /vendor
+_ide_helper.php
+Homestead.json
+Homestead.yaml
+Thumbs.db
 
-npm-debug.log
-yarn-error.log
-
+# Khusus dnd-web.
+.env.*
+!.env.example
 /public/import
-
-/tools/guide-gifs/node_modules
 /tools/guide-gifs/.work
+/tools/guide-gifs/node_modules
