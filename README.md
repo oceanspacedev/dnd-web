@@ -71,9 +71,9 @@ Ketersediaan modul pada setiap surface saat ini:
 | Modul | Panel `/admin` | API v1 | Keterangan |
 |---|:---:|:---:|---|
 | Dashboard KPI dan leaderboard | Ya | Ya | Leaderboard panel terlihat oleh semua user yang dapat masuk panel |
-| KPI, checklist, dan extra task | Ya | Sebagian | API memiliki KPI/detail CRUD dan checklist read; roll-up extra task serta lock mutasi hanya ada di panel |
+| KPI, checklist, dan extra task | Ya | Sebagian | API memiliki KPI/detail CRUD dan checklist read; mutasi detail KPI di API ikut lock periode, tetapi roll-up extra task hanya ada di panel |
 | Kehadiran | Ya | Ya | Data per karyawan dan periode |
-| Penilaian karyawan | Ya | Ya | Empat aspek dengan nilai 0–5 |
+| Penilaian karyawan | Ya | Ya | Empat aspek; panel dan import menerima nilai 0–5, API menerima 1–5 |
 | Jurnal harian | Ya | Ya | Jurnal pribadi dan pemantauan tim |
 | User dan struktur organisasi | Ya | Ya | Role, area, divisi, posisi, atasan, bulk update posisi, dan panduan mutasi |
 | Import/export | Ya | Sebagian | Excel, JSON karyawan, dan berbagai laporan |
@@ -134,7 +134,7 @@ Halaman Peran menawarkan tepat permission berikut, dan hanya ini yang diperiksa 
 - Bawaan tidak mengubah apa pun: migrasi memberikan semua key ke `super_admin` dan `Admin Badan Usaha`. Mencabut centang dari `super_admin` benar-benar mencabut hak itu dari semua super admin. Centang pada `Admin Badan Usaha` atau peran lain saat ini tidak berpengaruh, karena aturan jangkauan data sudah menolak akun selain super admin.
 - Larangan lain di policy tetap berlaku bagi pemegang permission: versi aturan penilaian yang terkunci, komponen kehadiran yang sudah dipakai, Jabatan `ADMIN` terakhir.
 - **Jeda deploy:** syarat ini baru berlaku setelah baris permission-nya ada (`User::holdsMasterDataPermission()`). Di antara `git pull` dan `migrate` barisnya belum ada, jadi super admin tetap bisa menulis master data seperti sebelumnya. Kelonggaran ini hanya untuk key master data di atas; lima permission keamanan dan dua akses khusus ditolak selama barisnya belum ada. Akibatnya menghapus baris permission master data dengan tangan sama dengan mematikan syaratnya; jangan dihapus.
-- `KpiReminderSetting` (Pengingat KPI) tidak diatur permission: resource itu tidak punya policy.
+- `KpiReminderSetting` (Pengaturan Pengingat KPI) tidak diatur permission: resource itu tidak punya policy.
 
 Berlaku untuk semuanya:
 
@@ -211,9 +211,9 @@ Selama `spatie` aktif, penulisan `users.role_id`/`users.data_access` atau nama J
 
 Semua user aktif dapat masuk ke panel Filament. Resource list umumnya dibatasi oleh policy/scoped query, tetapi custom widget, import, export, dan action harus memiliki guard sendiri. Contohnya, widget `ChecklistKPI` memeriksa cakupan setiap ID detail KPI yang dikirim Livewire lewat `authorizeKpiDetail()` sebelum mutasi; ikuti pola ini untuk custom action baru. Jangan menganggap pilihan yang tampil di UI sebagai boundary authorization.
 
-Role di `DataAccessService::SUPERVISOR_ROLES` (`TEAM LEADER`, `COORDINATOR`, `MANAGER`, `CHIEF`, `BOD`) dan user yang memiliki bawahan diperlakukan sebagai atasan oleh policy KPI, kehadiran, penilaian, daily/weekly/monthly activity, overopen, dan user. Pengecualiannya cutpoint: selain admin, `CutpointPolicy` saat ini hanya mengizinkan user ber-ID 3 mengelola cutpoint timnya (lihat technical debt). Periksa policy dan action sebelum menambah atau mengubah kemampuan role.
+Role di `DataAccessService::SUPERVISOR_ROLES` (`TEAM LEADER`, `COORDINATOR`, `MANAGER`, `CHIEF`, `BOD`) dan user yang memiliki bawahan diperlakukan sebagai atasan oleh policy KPI, kehadiran, penilaian, daily/weekly/monthly activity, overopen, dan user. Pengecualiannya cutpoint: selain admin, `CutpointPolicy` hanya mengizinkan pemegang permission `ManageTeam:Cutpoint` mengelola cutpoint bawahan approval-nya (lihat [Jabatan dan Peran](#jabatan-dan-peran-role-spatie)). Periksa policy dan action sebelum menambah atau mengubah kemampuan role.
 
-**Masuk sebagai akun lain.** Aksi "Masuk sebagai" di tabel dan halaman edit menu Karyawan (tidak ada di Tim Saya) hanya untuk akun dengan akses seluruh badan usaha (super admin) yang memegang permission `Impersonate:User`; secara bawaan hanya peran `super_admin` yang memegangnya, dan admin area tidak bisa memakainya walaupun permission itu dicentang untuk perannya. Akun yang bisa dimasuki harus memenuhi semua syarat berikut: bukan akun ADMIN (super admin maupun admin area), masih bisa masuk ke panel (bukan akun arsip), dan jangkauan datanya berada di dalam jangkauan pelaku, sehingga pelaku dengan jangkauan terbatas tidak bisa masuk sebagai akun yang menjangkau seluruh badan usaha. Syarat keempat di aplikasi lain, yaitu semua permission akun tujuan juga dimiliki pelaku, tidak diperiksa di sini: kelima permission hanya berlaku bagi super admin, dan super admin tidak pernah bisa dimasuki. Pelaku yang kehilangan permission atau jangkauan penuhnya di tengah sesi dikeluarkan saat kembali. Setiap awal dan akhir sesi ditulis ke log aplikasi (`Impersonation started.` / `Impersonation ended.`) beserta id pelaku, id akun tujuan, dan IP. Semua tindakan selama sesi itu tercatat atas nama akun tujuan.
+**Masuk sebagai akun lain.** Aksi "Masuk sebagai" di tabel dan halaman edit menu Karyawan (tidak ada di Tim Saya) hanya untuk akun dengan akses seluruh badan usaha (super admin) yang memegang permission `Impersonate:User`; secara bawaan hanya peran `super_admin` yang memegangnya, dan admin area tidak bisa memakainya walaupun permission itu dicentang untuk perannya. Akun yang bisa dimasuki harus memenuhi semua syarat berikut: bukan akun ADMIN (super admin maupun admin area), masih bisa masuk ke panel (bukan akun arsip), jangkauan datanya berada di dalam jangkauan pelaku, dan semua permission-nya (langsung maupun lewat peran) juga dipegang pelaku. Dengan begitu pelaku dengan jangkauan terbatas tidak bisa masuk sebagai akun yang menjangkau seluruh badan usaha. Karena tidak ada `Gate::before`, permission dibandingkan satu per satu; bila permission tidak bisa dibaca, akun itu tidak bisa dimasuki. Pelaku yang kehilangan permission atau jangkauan penuhnya di tengah sesi dikeluarkan saat kembali. Setiap awal dan akhir sesi ditulis ke log aplikasi (`Impersonation started.` / `Impersonation ended.`) beserta id pelaku, id akun tujuan, dan IP. Semua tindakan selama sesi itu tercatat atas nama akun tujuan.
 
 Source of truth untuk scope hierarchy adalah [`app/Services/ApprovalScopeService.php`](app/Services/ApprovalScopeService.php). Policy resource web berada di [`app/Policies`](app/Policies); custom widget/action tetap harus diaudit terpisah.
 
@@ -239,7 +239,7 @@ flowchart LR
 3. Setiap user dihubungkan ke atasan melalui `approval_id`.
 4. Policy dan scoped query menggunakan hierarchy tersebut untuk membatasi resource panel web; custom action tetap harus melakukan authorization eksplisit.
 
-User dapat dibuat manual, di-import dari Excel, atau disinkronkan dari JSON Talenta melalui panel admin. Endpoint `POST /api/v1/users/import-json` menyediakan alur JSON yang sama khusus untuk user ber-role `ADMIN`. Import JSON memiliki perilaku khusus:
+User dapat dibuat manual, di-import dari Excel, atau disinkronkan dari JSON Talenta melalui panel admin. Endpoint `POST /api/v1/users/import-json` menyediakan alur JSON yang sama. Import Excel dan JSON, di panel maupun lewat endpoint ini, khusus super admin (`ADMIN` dengan akses seluruh badan usaha); di API akun lain mendapat 403. Import JSON memiliki perilaku khusus:
 
 - User yang sudah ada hanya diperbarui pada email dan nomor HP yang dikirim eksplisit.
 - User baru wajib memiliki employee ID, nama, posisi, dan password awal minimal 12 karakter serta maksimal 72 byte. Password hanya diwajibkan unik antar-user baru dalam file import yang sama, bukan terhadap seluruh user di database.
@@ -247,7 +247,7 @@ User dapat dibuat manual, di-import dari Excel, atau disinkronkan dari JSON Tale
 - Import ditolak bila profil peer ambigu, peer menunjuk atasan nonaktif tanpa pengganti dari matriks, identifier konflik, atau nomor kontak tidak valid.
 - Nomor HP dinormalisasi ke format WhatsApp Indonesia `08...`.
 
-Baik panel maupun endpoint API memproses JSON langsung dari upload sementara tanpa menyimpan file bisnis pada filesystem container.
+Baik panel maupun endpoint API memproses JSON langsung dari upload sementara tanpa menyimpan file bisnis pada filesystem server.
 
 #### Manajemen dan mutasi posisi karyawan di panel
 
@@ -256,7 +256,7 @@ Baik panel maupun endpoint API memproses JSON langsung dari upload sementara tan
 - **Ubah Posisi Massal (*Bulk Action*)**: Admin dan Atasan dapat mencentang beberapa karyawan sekaligus di tabel, lalu memilih menu **"Ubah Posisi Massal"** untuk memindahkan posisi mereka secara serentak melalui panel slide-over samping (`md`).
 - **Ubah Area Massal (*Bulk Action*)**: Admin dan Atasan dapat mencentang beberapa karyawan sekaligus, lalu memilih menu **"Ubah Area Massal"** untuk memindahkan badan usaha (area) mereka secara serentak. Di menu Karyawan, admin badan usaha tertentu hanya dapat memilih area dalam cakupannya; di menu Tim Saya, anggota tim boleh dipindah ke area mana pun.
 - **Ubah Approval Line Massal (*Bulk Action*)**: Admin dapat mencentang beberapa karyawan sekaligus dan memindahkan Approval Line / Atasan mereka ke atasan baru secara serentak.
-- **Sinkronisasi Matriks Aturan (*Bulk Action*)**: Admin dapat mengevaluasi dan menyinkronkan kembali atasan karyawan terpilih secara otomatis berdasarkan aturan pada matriks approval dan Kepala Divisi.
+- **Sinkronkan Sesuai Matriks Aturan (*Bulk Action*)**: Admin dapat mengevaluasi dan menyinkronkan kembali atasan karyawan terpilih secara otomatis berdasarkan aturan pada matriks approval dan Kepala Divisi.
 - **Izin Atasan Berdasarkan Scope**: Atasan di setiap posisi/level (memiliki bawahan tercatat via `approval_id` / `ApprovalScopeService` atau ber-role `TEAM LEADER`, `COORDINATOR`, `MANAGER`, `CHIEF`, `BOD`) memiliki izin untuk melihat dan mengedit profil serta posisi karyawan bawahannya di menu *"Tim Saya"*.
 - **Panduan interaktif web**: Panduan operasional ubah posisi dan ubah area dapat dibaca langsung melalui menu sidebar kiri di `/admin/panduan-ubah-posisi` maupun melalui tombol slide-over panduan di header tabel Karyawan.
 
@@ -269,7 +269,7 @@ Baik panel maupun endpoint API memproses JSON langsung dari upload sementara tan
 5. Pada widget panel, non-admin dapat mengubah checklist sampai akhir bulan ditambah grace period `KPI_CHECKLIST_LOCK_DAYS`.
 6. Nilai KPI, kehadiran, review, dan cutpoint dirangkum pada leaderboard web.
 
-Deadline tersebut (`Kpi::isChecklistLockedFor()`) belum ditegakkan oleh endpoint mutasi KPI API, sehingga API belum bisa dianggap sebagai boundary periode. Widget panel sudah memeriksa deadline dan cakupan setiap ID detail KPI sebelum mutasi.
+Deadline tersebut (`Kpi::isChecklistLockedFor()`) ditegakkan API pada mutasi detail KPI (`POST /kpis/{id}/details`, `PUT` dan `DELETE /kpi-details/{id}`; balasannya 422 "Periode checklist KPI sudah ditutup."), tetapi belum pada `PUT` dan `DELETE /kpis/{id}`, sehingga API belum bisa dianggap sebagai boundary periode penuh. Widget panel sudah memeriksa deadline dan cakupan setiap ID detail KPI sebelum mutasi.
 
 Jenis indikator KPI:
 
@@ -343,7 +343,7 @@ Aplikasi mobile membaca aturan lewat endpoint baca saja `GET /api/v1/master/scor
 
 Aturan dan komponen di-cache dengan kunci berversi. Observer menaikkan versinya setiap kali ada perubahan lewat Eloquent. Penulisan langsung lewat query builder atau SQL harus diikuti `ScoringRuleService::clearCache()`.
 
-Review karyawan terdiri dari `responsiveness`, `problem_solver`, `helpfulness`, dan `initiative`, masing-masing bernilai 0–5. Lokasi kode terkait:
+Review karyawan terdiri dari `responsiveness`, `problem_solver`, `helpfulness`, dan `initiative`, masing-masing bernilai 0–5 di panel dan import Excel; API hanya menerima 1–5. Lokasi kode terkait:
 
 - Rumus: [`app/Services/PerformanceScoreCalculator.php`](app/Services/PerformanceScoreCalculator.php).
 - Resolusi versi: [`app/Services/ScoringRuleService.php`](app/Services/ScoringRuleService.php).
@@ -375,14 +375,14 @@ Perilaku berikut adalah aturan pada panel web:
 - Aktivitas wajib diisi; catatan/kendala bersifat opsional.
 - Karyawan dapat melihat, mengubah, dan menghapus jurnal sendiri.
 - Atasan dapat melihat jurnal bawahan dalam scope, tetapi tidak mengubah atau menghapusnya.
-- Admin dapat melihat dan mengelola seluruh jurnal.
+- Super admin dapat melihat dan mengelola seluruh jurnal; admin badan usaha hanya jurnal karyawan dalam cakupannya, kecuali jurnal akun ADMIN lain.
 - Tersedia filter karyawan, rentang tanggal, pencarian, export seluruh data, dan export pilihan.
 - Aksi **Buat Rekap** merangkum jurnal user yang sedang login pada rentang tanggal tertentu.
 - Bila `OPENAI_API_KEY` tersedia, rekap mencoba memakai Laravel AI/OpenAI. Bila tidak tersedia atau request AI gagal, sistem memakai ringkasan lokal.
 
 Opsi “PDF” saat ini menghasilkan halaman HTML siap cetak yang dapat disimpan sebagai PDF dari browser. Opsi Word menghasilkan dokumen HTML-compatible dengan ekstensi `.doc`, bukan `.docx` native.
 
-API jurnal kini membatasi list/detail/mutasi ke pemilik atau scope atasan dan mengabaikan `user_id` yang mencoba mengubah pemilik saat create. Validasi satu jurnal per tanggal masih perlu constraint database serta pengecekan ulang pada jalur update.
+API jurnal kini membatasi list/detail/mutasi ke pemilik atau scope atasan. Saat create, `user_id` dari non-admin diabaikan (jurnal selalu milik user yang login); ADMIN boleh mengisi `user_id` untuk karyawan dalam cakupannya. Validasi satu jurnal per tanggal masih perlu constraint database serta pengecekan ulang pada jalur update.
 
 ### 5. Request approval
 
@@ -394,14 +394,15 @@ Workflow ini berbeda dari `requires_approval` pada role dan berbeda dari jurnal 
 
 ### 6. Reminder KPI
 
-Admin dapat membuat aturan untuk:
+Super admin dapat membuat aturan untuk:
 
 - `pembuatan_kpi`: mengingatkan atasan bila minimal satu bawahan langsung belum mempunyai record KPI apa pun pada bulan berjalan. Satu record kategori sudah membuat bawahan dianggap “sudah dibuatkan KPI”; command belum memvalidasi kelengkapan seluruh paket/kategori.
 - `pengisian_kpi`: mengingatkan karyawan yang masih memiliki indikator KPI belum lengkap.
+- `penilaian`: mengingatkan atasan yang masih memiliki bawahan yang belum dinilai (penilaian karyawan); link-nya menuju `/admin/employee-reviews`.
 
 Target `pembuatan_kpi` ditentukan dari relasi `approval_id`. Atasan yang memiliki bawahan langsung juga diizinkan `KpiPolicy` membuat KPI untuk bawahan tersebut, sehingga setiap penerima reminder dapat menindaklanjuti link-nya.
 
-Setiap aturan menentukan tanggal tenggat, offset hari pengingat, pengiriman setelah tenggat, channel email/WhatsApp, dan template pesan. Placeholder yang tersedia adalah `{nama}`, `{tenggat}`, `{periode}`, dan `{link}`.
+Setiap aturan menentukan tanggal tenggat, offset hari pengingat, pengiriman setelah tenggat, channel email/WhatsApp, dan template pesan. Placeholder yang tersedia adalah `{nama}`, `{tenggat}`, `{periode}`, dan `{link}`; khusus `penilaian` juga `{bawahan}` (daftar bawahan yang belum dinilai) dan `{jumlah}`.
 
 Sistem menggunakan lock dan deduplikasi per aturan, user, channel, dan tanggal agar pengiriman yang sudah berhasil tidak dikirim ulang pada hari yang sama.
 
@@ -438,44 +439,47 @@ flowchart TB
 | `app/Http/Requests/Api/V1` | Validasi input API |
 | `app/Http/Resources/Api/V1` | Bentuk response JSON API |
 | `app/Models` | Model dan relasi Eloquent |
-| `app/Policies` | Authorization panel web |
+| `app/Policies` | Authorization panel web dan API |
 | `app/Services` | Logika domain reusable, scoring, scope, import, dan integrasi |
-| `app/Console/Commands` | Reminder dan maintenance KPI |
+| `app/Console/Commands` | Reminder dan maintenance KPI, sinkronisasi peran/permission, audit fondasi, dan storage probe |
 | `database/migrations` | Evolusi schema database |
 | `database/seeders` | Data awal development |
 | `routes/api.php` | Seluruh route API v1 |
-| `routes/console.php` | Jadwal reminder KPI |
+| `routes/console.php` | Jadwal reminder KPI dan snapshot metrik Horizon |
 | `tests` | Unit dan feature test |
 
 ## Tech stack
 
 | Komponen | Teknologi |
 |---|---|
-| Backend | PHP >=8.3, Laravel 12 |
-| Admin UI | Filament 4, Livewire 3, Mekaya Theme |
-| Frontend build | Vite 7, Tailwind CSS 4, Axios |
+| Backend | PHP 8.3+ (`^8.3`), Laravel 13 |
+| Admin UI | Filament 5, Livewire 4, Mekaya Theme (`kungfufafa/mekaya-theme`) |
+| Plugin panel | Filament Shield, Impersonate |
+| Frontend build | Vite 8, Tailwind CSS 4 |
 | Database | MySQL (default `.env.example`) atau MariaDB; SQLite in-memory untuk test |
-| Filesystem | Disk Laravel `local` / `public` (default) atau Flysystem S3-compatible |
+| Filesystem | Disk Laravel `local` (default) atau `public`; Flysystem S3-compatible opsional |
+| Authorization | Filament Shield 4, Spatie Permission 8 |
 | API auth | Laravel Sanctum 4 |
 | API docs | Dedoc Scramble / OpenAPI |
 | Import/export | Laravel Excel 4 dan PhpSpreadsheet 5 |
 | AI opsional | Laravel AI dengan provider default OpenAI |
-| Queue | Laravel Horizon 5; worker production `php artisan horizon` |
-| Logs | [opcodesio/log-viewer](https://github.com/opcodesio/log-viewer) di `/log-viewer` |
+| Queue | Laravel Horizon 5 (`php artisan horizon`, `QUEUE_CONNECTION=redis`) |
+| Observability | Horizon di `/horizon`, [opcodesio/log-viewer](https://github.com/opcodesio/log-viewer) di `/log-viewer` |
 | Deployment | VitoDeploy (Nginx + PHP-FPM), PHP 8.3; Redis untuk Horizon |
-| Test | PHPUnit 11 / Laravel test runner |
-| Static analysis | Larastan / PHPStan |
+| Test | PHPUnit 12 / `php artisan test` |
+| Formatter | Laravel Pint |
 
 ## Persiapan development
 
 ### Prasyarat
 
 - Git.
-- PHP 8.3 atau lebih baru.
+- PHP 8.3 atau lebih baru (`composer.json` menulis `^8.3`).
 - Composer 2.
-- Node.js 24 LTS direkomendasikan; Node.js 22 LTS masih didukung. Jangan memakai Node.js 20 yang sudah EOL.
+- Node.js 20.19+ atau 22.12+ (Vite 8).
 - MySQL 8+ (atau MariaDB yang kompatibel) untuk development dan deployment.
-- Extension PHP: `curl`, `dom`, `fileinfo`, `gd`, `iconv`, `intl`, `mbstring`, `openssl`, `pdo_mysql`, `simplexml`, `xml`, `xmlreader`, `xmlwriter`, dan `zip`.
+- Redis untuk queue dan Horizon (`QUEUE_CONNECTION=redis` di `.env.example`).
+- Extension PHP: `curl`, `dom`, `fileinfo`, `gd`, `iconv`, `intl`, `mbstring`, `openssl`, `pcntl`, `pdo_mysql`, `posix`, `simplexml`, `xml`, `xmlreader`, `xmlwriter`, `zip`, dan `zlib`. `pcntl` dan `posix` diminta Laravel Horizon, `redis` (phpredis) dibutuhkan untuk koneksi Redis, dan `pdo_sqlite` untuk menjalankan test.
 
 SMTP, WhatsApp gateway, dan OpenAI bersifat opsional untuk development dasar.
 
@@ -543,6 +547,7 @@ Jangan commit `.env` atau credential apa pun ke Git.
 | `AWS_USE_PATH_STYLE_ENDPOINT` | Untuk S3-compatible | Aktifkan bila provider memerlukan URL path-style |
 | `AWS_*_CHECKSUM_*` | Tidak | Mode `when_required` untuk kompatibilitas provider S3 non-AWS |
 | `SESSION_DRIVER` | Ya | Penyimpanan session; default proyek `database` |
+| `SESSION_LIFETIME` | Tidak | Masa berlaku session dalam menit; default `43200` (30 hari) |
 | `QUEUE_CONNECTION` | Ya | Backend queue; default proyek `redis`. Worker: `php artisan horizon` |
 | `HORIZON_PATH` | Tidak | UI Horizon; default `horizon` |
 | `LOG_VIEWER_ENABLED` / `LOG_VIEWER_PATH` | Tidak | UI [Log Viewer](https://github.com/opcodesio/log-viewer); default `/log-viewer` |
@@ -561,7 +566,7 @@ Jangan commit `.env` atau credential apa pun ke Git.
 | `API_VERSION` | Tidak | Versi yang tampil pada OpenAPI; default `0.0.1` |
 | `SCRAMBLE_DEV_TOOLS` | Tidak | Menyalakan developer tools pada halaman dokumentasi API |
 
-Blok inti `.env.example` mengikuti skeleton Laravel 12, dengan `DB_CONNECTION=mysql` sebagai default proyek. Nama lama `CACHE_DRIVER`, `FILESYSTEM_DRIVER`, dan `BROADCAST_DRIVER` tidak digunakan oleh konfigurasi proyek.
+Blok inti `.env.example` memakai nama variabel skeleton Laravel saat ini (`CACHE_STORE`, `FILESYSTEM_DISK`, `BROADCAST_CONNECTION`), dengan `DB_CONNECTION=mysql` sebagai default proyek. Nama lama `CACHE_DRIVER`, `FILESYSTEM_DRIVER`, dan `BROADCAST_DRIVER` tidak digunakan oleh konfigurasi proyek.
 
 Variabel opsional OpenAI dan Scramble sudah tersedia di `.env.example`; biarkan API key kosong bila fitur AI tidak digunakan dan jangan memasukkan credential ke Git.
 
@@ -688,7 +693,7 @@ Error validasi FormRequest memakai bentuk `{"success": false, "message": "Valida
 
 ## Scheduler dan reminder KPI
 
-Scheduler menjalankan `kpi:send-reminders` setiap hari pukul **08:00 WIB**.
+Scheduler menjalankan `kpi:send-reminders` setiap hari pukul **08:00 WIB** dan `horizon:snapshot` setiap lima menit (metrik Horizon).
 
 ### Verifikasi aman tanpa mengirim pesan
 
@@ -724,7 +729,7 @@ Command operasional lain:
 |---|---|
 | `php artisan kpi:clear-cache` | Menghapus cache KPI dengan menaikkan versi kunci cache KPI; cache aplikasi lain tidak ikut terhapus |
 | `php artisan kpi:clean-duplicates --dry-run` | Menganalisis duplikasi deskripsi KPI yang digunakan pada 2025 tanpa mengubah data |
-| `php artisan optimize:clear` | Menghapus cache config, route, event, dan view Laravel |
+| `php artisan optimize:clear` | Menghapus cache config, route, event, view, file compiled, dan cache aplikasi (`cache:clear`) |
 
 Jangan menjalankan `kpi:clean-duplicates` tanpa `--dry-run` sebelum backup dan review hasil, karena mode aktual mengubah relasi serta melakukan soft delete data.
 
@@ -804,12 +809,6 @@ Quality check proyek:
 # Laravel formatter
 vendor/bin/pint --test
 
-# Static analysis level proyek
-vendor/bin/phpstan analyse --memory-limit=1G --no-progress
-
-# Preview refactor Laravel 12; tidak mengubah file
-vendor/bin/rector process --dry-run --no-progress-bar
-
 # Validasi dependency metadata
 composer validate --strict
 composer audit
@@ -818,8 +817,6 @@ composer audit
 npm run build
 npm audit
 ```
-
-Konfigurasi Rector memakai level Laravel 12 (`UP_TO_LARAVEL_120`). Tetap review diff sebelum menerapkan refactor otomatis secara massal.
 
 ## Deployment
 
@@ -842,7 +839,7 @@ bash deploy.sh
 
 ### Kebutuhan server
 
-- PHP 8.3+ dengan extension `intl`, `iconv`, `redis` (`phpredis`), `gd`/`imagick`, dan Node.js 20+ untuk build Vite.
+- PHP 8.3+ dengan extension pada [Prasyarat](#prasyarat), termasuk `pcntl`, `posix`, dan `redis` (`phpredis`), serta Node.js 20.19+ atau 22.12+ untuk build Vite.
 - MySQL 8+ atau MariaDB, Redis (Horizon). `.env` staging dan production harus berbeda: database, `APP_URL`, `APP_KEY`.
 - **Worker**: daemon/supervisor Vito untuk `php artisan horizon` (tepat satu per server).
 - **Scheduler**: cron setiap menit, lihat [Production scheduler](#production-scheduler).
@@ -868,12 +865,12 @@ bash deploy.sh
 Daftar ini adalah batas perilaku aktual, bukan fitur yang dijanjikan. Setiap butir dilacak di proyek Linear [DND (Do and Done)](https://linear.app/oceanspace/project/dnd-do-and-done-6887d5c9b357); hapus butirnya pada PR yang menutup issue terkait.
 
 1. **Authorization API belum setara dengan panel.** KPI, kehadiran, review, cutpoint, activity, overopen, jurnal, request approval, user, dan reminder sudah memiliki guard role/scope pada endpoint utama. Residual audit masih diperlukan untuk leaderboard/export analytics, custom widget, import/export, dan endpoint domain lama lainnya. Linear: [OCE-36](https://linear.app/oceanspace/issue/OCE-36).
-2. **Guard custom panel belum seragam.** Import Excel user mencari user termasuk yang sudah diarsipkan (`withTrashed()`), lalu me-restore dan memperbaruinya tanpa membatasi ke cakupan pengimpor, serta membuat area/divisi/posisi baru bila belum ada. Nested create pada form KPI/User dapat membuat indikator/posisi tanpa mengikuti policy resource master. Form user hanya menawarkan role `ADMIN` kepada super admin, tetapi role lain (termasuk `CHIEF`/`BOD`) tetap dapat diberikan atasan kepada bawahannya. UI visibility bukan pengganti authorization action. Linear: [OCE-33](https://linear.app/oceanspace/issue/OCE-33), [OCE-34](https://linear.app/oceanspace/issue/OCE-34).
+2. **Guard custom panel belum seragam.** Import Excel user (hanya super admin) mencari user termasuk yang sudah diarsipkan (`withTrashed()`), lalu me-restore dan memperbaruinya, serta membuat area/divisi/posisi baru bila belum ada. Nested create pada form KPI/User dapat membuat indikator/posisi tanpa mengikuti policy resource master. Form user hanya menawarkan role `ADMIN` kepada super admin, tetapi role lain (termasuk `CHIEF`/`BOD`) tetap dapat diberikan atasan kepada bawahannya. UI visibility bukan pengganti authorization action. Linear: [OCE-33](https://linear.app/oceanspace/issue/OCE-33), [OCE-34](https://linear.app/oceanspace/issue/OCE-34).
 3. **Scoring belum memiliki satu implementasi lintas surface.** Dashboard web, beberapa endpoint API, dan export masih memiliki perbedaan formula, unit, dan grade; cutpoint juga belum selalu dikurangi di API/export. Jadikan pipeline `LeaderboardKPI` sebagai baseline perilaku saat ini sambil memusatkan agregasi ke service. Linear: [OCE-39](https://linear.app/oceanspace/issue/OCE-39).
-4. **API KPI hanya mendukung sebagian workflow.** API sudah dapat membuat extra task dengan `parent_id` lewat `POST /kpis/{id}/details`, tetapi belum melakukan roll-up nilai extra task ke indikator induk seperti widget Checklist KPI, dan belum menegakkan lock periode (`Kpi::isChecklistLockedFor()`) pada endpoint mutasi. Linear: [OCE-35](https://linear.app/oceanspace/issue/OCE-35), [OCE-44](https://linear.app/oceanspace/issue/OCE-44).
+4. **API KPI hanya mendukung sebagian workflow.** API sudah dapat membuat extra task dengan `parent_id` lewat `POST /kpis/{id}/details` dan menegakkan lock periode (`Kpi::isChecklistLockedFor()`) pada mutasi detail KPI, tetapi belum melakukan roll-up nilai extra task ke indikator induk seperti widget Checklist KPI, dan `PUT`/`DELETE /kpis/{id}` belum memeriksa lock periode. Linear: [OCE-35](https://linear.app/oceanspace/issue/OCE-35), [OCE-44](https://linear.app/oceanspace/issue/OCE-44).
 5. **Constraint keunikan sebagian masih di application layer.** Contohnya jurnal per user/tanggal dan sejumlah data per user/periode belum semuanya memakai unique constraint database. Linear: [OCE-40](https://linear.app/oceanspace/issue/OCE-40).
 6. **Format rekap jurnal bukan file office native.** “PDF” adalah printable HTML dan Word adalah HTML-compatible `.doc`. Linear: [OCE-42](https://linear.app/oceanspace/issue/OCE-42).
-7. **Ada rule bisnis berbasis ID/username.** Contohnya `CutpointPolicy` hanya mengizinkan user ber-ID 3 (selain admin) mengelola cutpoint timnya, dan form KPI memakai ID kategori KPI 1–3 yang ditulis langsung. Jangan mengurutkan ulang seed/master ID tanpa audit. Linear: [OCE-41](https://linear.app/oceanspace/issue/OCE-41).
+7. **Ada rule bisnis berbasis ID.** Form KPI memakai ID kategori KPI 1–3 yang ditulis langsung. Jangan mengurutkan ulang seed/master ID tanpa audit. Aturan cutpoint yang dulu melekat pada user ber-ID 3 sudah menjadi permission `ManageTeam:Cutpoint`. Linear: [OCE-41](https://linear.app/oceanspace/issue/OCE-41).
 8. **CI dan monitoring infra belum dipaketkan penuh.** Horizon dan scheduler dijalankan Vito, tetapi automated quality gate sebelum deployment, alert worker, dan backup off-site tetap harus dikonfigurasi pada platform. Linear: [OCE-30](https://linear.app/oceanspace/issue/OCE-30), [OCE-31](https://linear.app/oceanspace/issue/OCE-31), [OCE-32](https://linear.app/oceanspace/issue/OCE-32).
 9. **API docs production belum dikonfigurasi.** Scramble membatasi docs di luar environment local sampai Gate akses dibuat. Linear: [OCE-38](https://linear.app/oceanspace/issue/OCE-38).
 10. **CORS masih menerima semua origin.** `config/cors.php` memakai `allowed_origins` `*`. Linear: [OCE-37](https://linear.app/oceanspace/issue/OCE-37).
