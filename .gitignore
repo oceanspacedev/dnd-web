@@ -1,5 +1,4 @@
-# Bagian bersama: sama di dnd-web, gais-web, helpdesk-web, lms-web dan ontime-web (kerangka Laravel 13),
-# kecuali /public/build yang di dnd-web tidak diabaikan karena hasil build ikut di-commit.
+# Bagian bersama: sama di dnd-web, gais-web, helpdesk-web, lms-web dan ontime-web (kerangka Laravel 13).
 *.log
 .DS_Store
 .env
@@ -16,6 +15,7 @@
 /.zed
 /auth.json
 /node_modules
+/public/build
 /public/fonts-manifest.dev.json
 /public/hot
 /public/storage
@@ -26,6 +26,13 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Laravel Boost, sama di kelima repo: skill dan konfigurasi MCP ikut Git, berkas lokal agen lainnya tidak.
+/.agents/*
+!/.agents/mcp_config.json
+!/.agents/skills
+/.claude/*
+!/.claude/skills
 
 # Khusus dnd-web.
 .env.*

@@ -16,6 +16,9 @@ abstract class TestCase extends BaseTestCase
         self::clearEloquentGuardableColumns();
 
         parent::setUp();
+
+        // Tes tidak bergantung pada hasil `npm run build` (public/build/manifest.json).
+        $this->withoutVite();
     }
 
     protected function tearDown(): void

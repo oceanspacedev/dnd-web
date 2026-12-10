@@ -448,6 +448,8 @@ flowchart TB
 | `routes/api.php` | Seluruh route API v1 |
 | `routes/console.php` | Jadwal reminder KPI dan snapshot metrik Horizon |
 | `tests` | Unit dan feature test |
+| `.github/workflows/pr-to-main.yml` | Penjaga pull request `staging` ke `main` |
+| [`AGENTS.md`](AGENTS.md), `CLAUDE.md`, `.claude/skills`, `.agents/skills`, `.mcp.json` | Panduan, skill, dan konfigurasi MCP untuk agen AI, dibuat Laravel Boost dari `boost.json`; perbarui dengan `php artisan boost:update` |
 
 ## Tech stack
 
@@ -775,6 +777,7 @@ bash deploy.sh
 - **Shield + spatie (rilis terpisah setelah rename `roles` -> `job_levels`).** Migrasi `2026_12_06_110000_create_permission_tables` membuat tabel `roles`, `permissions`, dan tiga pivot; ia menolak jalan sebelum DDL apa pun bila masih ada tabel `roles` tanpa kolom `guard_name` (master Jabatan belum di-rename). `2026_12_06_110100_project_access_roles` membuat peran `super_admin` dan `Admin Badan Usaha` lalu memasangnya ke semua akun. Backup database dulu dan jalankan deploy di dalam `php artisan down`: `deploy.sh` menarik kode sebelum `migrate`, dan di jeda itu menghapus permanen sebuah akun gagal karena tabel pivot belum ada. Setelah deploy: `php artisan access:sync-roles --dry-run` harus melaporkan 0 selisih, jumlah `super_admin` dan `Admin Badan Usaha` harus sama dengan daftar admin yang dikenal, `/admin/shield/roles` terbuka untuk super admin dan 403 untuk akun lain, dan `/admin/roles` (Jabatan) tetap berjalan. Rollback berurutan terbalik: migrasi permission dulu, baru rename Jabatan (`down()` rename menolak selama tabel `roles` spatie masih ada).
 - **Permission Horizon, Log Viewer, dan "Masuk sebagai".** Migrasi `2026_12_06_120000_sync_super_role_permissions` menjalankan `php artisan permissions:sync-super-role`: lima permission dibuat dan diberikan ke peran `super_admin`. Sejak kode rilis ini aktif sampai migrasi itu selesai (jeda `git pull` -> `migrate` di `deploy.sh`), super admin tidak bisa membuka Horizon/Log Viewer, tidak melihat aksi "Masuk sebagai", dan sesi "Masuk sebagai" yang sedang berjalan diakhiri saat pelakunya kembali; akses lain tidak terpengaruh. Setelah deploy jalankan `php artisan permissions:sync-super-role` sekali lagi (harus melaporkan `0 permission dibuat, 0 permission ditambahkan`), lalu periksa sebagai super admin: tautan Horizon dan Log Viewer tampil di sidebar, aksi "Masuk sebagai" tampil di menu Karyawan, dan halaman Peran berisi tab resource (master data) dan tab permission custom. Migrasinya tidak punya rollback data: permission yang sudah diberikan dibiarkan.
 - **Akses khusus dan master data menjadi permission.** Migrasi `2026_12_06_130000_grant_special_access_and_master_data_permissions` menjalankan `permissions:sync-super-role`, memberi permission master data ke `Admin Badan Usaha`, dan memberi `ManageAll:Attendance` langsung ke akun ber-username `darkini` serta `ManageTeam:Cutpoint` langsung ke user id 3 (termasuk bila akunnya diarsipkan; dilewati bila akunnya tidak ada). Sebelum deploy jalankan `php artisan foundation:audit` dan pastikan blok "Akun akses khusus" menampilkan kedua akun yang dimaksud. Di jeda `git pull` -> `migrate` kedua akun itu sementara kehilangan akses khususnya (kembali begitu migrasi selesai); master data tidak terpengaruh. Setelah deploy: `permissions:sync-super-role` melaporkan `0 permission dibuat, 0 permission ditambahkan`, `foundation:audit` menampilkan permission khusus pada kedua akun, `permissions:prune-stale` melaporkan tidak ada permission usang, dan super admin tetap bisa menambah/mengubah/menghapus master data. `down()` hanya mencabut pemberian langsung ke kedua akun itu; kode lama kembali membaca username dan id.
+- **`public/build` tidak lagi ikut Git.** Deploy pertama setelah perubahan ini menghapus hasil build lama saat `git pull`, lalu `deploy.sh` membangunnya lagi lewat `npm ci && npm run build`. Selama jeda itu halaman panel gagal dimuat dengan `Vite manifest not found`; jalankan deploy tersebut di dalam `php artisan down` bila jedanya tidak boleh terlihat pengguna. Sejak perubahan ini, build yang gagal di server tidak lagi tertutupi oleh hasil build dari Git.
 
 ## Workflow development
 
@@ -834,7 +837,7 @@ Sebelum membuka PR ke `staging`, pastikan:
 
 ## Testing dan quality check
 
-`phpunit.xml` mengunci test ke SQLite in-memory (`DB_CONNECTION=sqlite`, `DB_DATABASE=:memory:`), cache/session array, queue sync, dan mail array. Full test suite tidak menggunakan database development dari `.env`.
+`phpunit.xml` mengunci test ke SQLite in-memory (`DB_CONNECTION=sqlite`, `DB_DATABASE=:memory:`), cache/session array, queue sync, dan mail array. Full test suite tidak menggunakan database development dari `.env`, dan tidak membutuhkan `npm run build` karena `tests/TestCase.php` memanggil `withoutVite()`.
 
 Jalankan test berikut:
 
