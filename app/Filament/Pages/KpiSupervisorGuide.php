@@ -22,6 +22,40 @@ class KpiSupervisorGuide extends Page
 
     protected string $view = 'filament.pages.kpi-supervisor-guide';
 
+    /**
+     * Atasan yang berhak menyusun KPI atau menilai tim, serta Admin.
+     */
+    public static function canAccess(): bool
+    {
+        if (! auth()->check()) {
+            return false;
+        }
+
+        return KpiResource::canCreate()
+            || EmployeeReviewResource::canViewAny()
+            || EmployeeReviewResource::canCreate();
+    }
+
+    public function canCreateKpi(): bool
+    {
+        return KpiResource::canCreate();
+    }
+
+    public function canViewKpiList(): bool
+    {
+        return KpiResource::canViewAny();
+    }
+
+    public function canCreateReview(): bool
+    {
+        return EmployeeReviewResource::canCreate();
+    }
+
+    public function canViewReviewList(): bool
+    {
+        return EmployeeReviewResource::canViewAny();
+    }
+
     public function getKpiListUrl(): string
     {
         return KpiResource::getUrl('index');

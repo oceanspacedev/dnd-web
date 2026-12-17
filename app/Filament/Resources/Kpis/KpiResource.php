@@ -684,7 +684,7 @@ class KpiResource extends Resource
                     ->visible(fn (Kpi $record): bool => static::canSendReminder($record))
                     ->modalHeading(fn (Kpi $record) => 'Kirim Pengingat Pengisian KPI ke '.($record->user?->nama_lengkap ?? 'Karyawan'))
                     ->modalSubmitActionLabel('Kirim Pengingat')
-                    ->form([
+                    ->schema([
                         Select::make('setting_id')
                             ->label('Aturan Pengingat')
                             ->options(fn (): array => KpiReminderSetting::query()

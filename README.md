@@ -143,7 +143,7 @@ Berlaku untuk semuanya:
 - `php artisan permissions:prune-stale` mendaftar baris permission yang tidak ada di katalog itu (usang) beserta jumlah pemegangnya; hanya dengan `--force` baris itu dihapus. Jalankan dengan tangan setelah daftarnya dibaca.
 - `php artisan foundation:audit` mencetak cek data sebelum rilis (config, pemegang peran dan permission, Jabatan, akun ADMIN per akses data, paritas proyeksi, collation dan FK di MySQL); hanya membaca.
 - `Admin Badan Usaha` secara bawaan hanya memegang permission master data.
-- Daftar permission ada di `config/filament-shield.php` (`custom_permissions`, `resources.manage`), labelnya di `resources/lang/vendor/filament-shield/id`. Resource atau halaman panel baru wajib ditambahkan ke `exclude` di config itu (dijaga `ShieldPermissionCatalogTest`), kecuali memang akan diatur permission. Policy ditulis tangan: `policies.generate` tetap `false`.
+- Daftar permission ada di `config/filament-shield.php` (`custom_permissions`, `resources.manage`), labelnya di `lang/vendor/filament-shield/id`. Resource atau halaman panel baru wajib ditambahkan ke `exclude` di config itu (dijaga `ShieldPermissionCatalogTest`), kecuali memang akan diatur permission. Policy ditulis tangan: `policies.generate` tetap `false`.
 
 Dua peran dikelola otomatis sebagai proyeksi dari aturan lama ([`app/Services/AccessRoleService.php`](app/Services/AccessRoleService.php)):
 

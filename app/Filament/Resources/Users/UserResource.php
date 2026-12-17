@@ -1733,7 +1733,7 @@ class UserResource extends Resource
                         && static::isRecordInActorScope($record))
                     ->modalHeading(fn (User $record) => "Kirim Pengingat KPI ke {$record->nama_lengkap}")
                     ->modalSubmitActionLabel('Kirim Pengingat')
-                    ->form([
+                    ->schema([
                         Select::make('type')
                             ->label('Tipe Pengingat')
                             ->options([
@@ -1926,7 +1926,7 @@ class UserResource extends Resource
                         ->modalDescription('Pilih posisi baru yang akan diterapkan ke seluruh karyawan yang telah dicentang.')
                         ->modalSubmitActionLabel('Terapkan Posisi Baru')
                         ->authorizeIndividualRecords('update')
-                        ->form([
+                        ->schema([
                             Select::make('position_id')
                                 ->label('Posisi Baru')
                                 ->options(fn (): array => Position::orderBy('name')->pluck('name', 'id')->all())
@@ -1968,7 +1968,7 @@ class UserResource extends Resource
                         ->modalDescription('Pilih area baru yang akan diterapkan ke seluruh karyawan yang telah dicentang.')
                         ->modalSubmitActionLabel('Terapkan Area Baru')
                         ->authorizeIndividualRecords('update')
-                        ->form([
+                        ->schema([
                             Select::make('area_id')
                                 ->label('Area Baru')
                                 ->options(fn (): array => static::bulkAreaOptions())
@@ -1999,7 +1999,7 @@ class UserResource extends Resource
                         ->modalDescription('Pilih atasan baru yang akan ditetapkan untuk seluruh karyawan yang telah dicentang.')
                         ->modalSubmitActionLabel('Terapkan Atasan Baru')
                         ->authorizeIndividualRecords('update')
-                        ->form([
+                        ->schema([
                             Select::make('approval_id')
                                 ->label('Approval Line Baru')
                                 ->options(function (): array {
@@ -2161,9 +2161,14 @@ class UserResource extends Resource
      */
     protected static function baseEloquentQuery(): Builder
     {
-        // Mode 'spatie': aksi per baris (hapus, masuk sebagai) membaca role spatie pemilik baris.
+        $actor = static::actor();
+        $checksImpersonation = static::canImpersonateUsers() && $actor instanceof User && $actor->canImpersonate();
+
+        // Mode 'spatie' membaca role spatie per baris; aksi "Masuk sebagai" (di kedua mode)
+        // membandingkan permission baris lewat User::canBeImpersonated() -> getAllPermissions().
         return parent::getEloquentQuery()
-            ->when(DataAccessService::usesSpatieRoles(), fn (Builder $query) => $query->with('roles'));
+            ->when($checksImpersonation, fn (Builder $query) => $query->with(['roles.permissions', 'permissions']))
+            ->when(! $checksImpersonation && DataAccessService::usesSpatieRoles(), fn (Builder $query) => $query->with('roles'));
     }
 
     /**

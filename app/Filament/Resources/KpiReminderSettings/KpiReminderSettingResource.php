@@ -94,7 +94,7 @@ class KpiReminderSettingResource extends Resource
                                 'penilaian' => 'Penilaian Karyawan — Untuk Atasan yang belum menilai bawahannya',
                             ])
                             ->required()
-                            ->reactive()
+                            ->live()
                             ->afterStateUpdated(function ($state, callable $set) {
                                 if ($state) {
                                     $set('email_body', KpiReminderSetting::getDefaultEmailTemplate($state));

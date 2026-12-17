@@ -197,7 +197,7 @@ return [
     */
 
     'localization' => [
-        // Label permission custom dari resources/lang/vendor/filament-shield; tanpa ini Shield
+        // Label permission custom dari lang/vendor/filament-shield; tanpa ini Shield
         // mengubah kapitalisasi label di 'custom_permissions'.
         'enabled' => true,
         'key' => 'filament-shield::filament-shield.resource_permission_prefixes_labels',

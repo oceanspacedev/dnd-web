@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
+use Tests\Concerns\CreatesDataAccessFixtures;
 use Tests\TestCase;
 
 /**
@@ -18,7 +19,20 @@ use Tests\TestCase;
  */
 class KpiSupervisorGuideTest extends TestCase
 {
+    use CreatesDataAccessFixtures;
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->resetAccessMemos();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->resetAccessMemos();
+        parent::tearDown();
+    }
 
     /** In page order: GIF 1 (SOP 1), the four error GIFs, GIF 2 (SOP 2). */
     private const GIFS = [
@@ -111,6 +125,72 @@ class KpiSupervisorGuideTest extends TestCase
             ->assertSeeHtml('<strong>Poin Maksimal Penilaian</strong>')
             ->assertSeeHtml('Klik tombol <strong>Copy/Export</strong>')
             ->assertDontSee('YYYY-MM');
+    }
+
+    public function test_guest_and_staff_without_team_cannot_access_managerial_kpi_guide(): void
+    {
+        $this->assertFalse(KpiSupervisorGuide::canAccess());
+
+        $area = $this->fixtureArea('COO');
+
+        $staffPlain = $this->fixtureUser('staff_plain', 'STAFF', $area);
+        $this->actAs($staffPlain);
+        $this->assertFalse(KpiSupervisorGuide::canAccess());
+        $this->get('/admin/panduan-kpi-atasan')->assertForbidden();
+
+        $scopedEmpty = $this->fixtureScopedAdmin('scoped_empty', $area, []);
+        $this->actAs($scopedEmpty);
+        $this->assertFalse(KpiSupervisorGuide::canAccess());
+        $this->get('/admin/panduan-kpi-atasan')->assertForbidden();
+    }
+
+    public function test_admin_and_supervisors_with_team_can_access_guide_and_see_all_quick_actions(): void
+    {
+        $area = $this->fixtureArea('COO');
+        $admin = $this->fixtureGlobalAdmin('boss', $area);
+        $manager = $this->fixtureUser('mgr_team', 'MANAGER', $area);
+        $this->fixtureUser('mgr_sub', 'STAFF', $area, $manager);
+        $staffLead = $this->fixtureUser('staff_lead', 'STAFF', $area);
+        $this->fixtureUser('staff_sub', 'STAFF', $area, $staffLead);
+
+        foreach ([$admin, $manager, $staffLead] as $actor) {
+            $this->actAs($actor);
+            $this->assertTrue(KpiSupervisorGuide::canAccess(), $actor->username);
+            $this->get('/admin/panduan-kpi-atasan')
+                ->assertOk()
+                ->assertSee('Buat KPI Bulanan')
+                ->assertSee('Lihat Daftar KPI')
+                ->assertSee('Input Penilaian Bulanan')
+                ->assertSee('Lihat Riwayat Penilaian');
+        }
+    }
+
+    public function test_supervisor_without_team_sees_only_authorized_quick_actions(): void
+    {
+        $area = $this->fixtureArea('COO');
+        $leadEmpty = $this->fixtureUser('lead_empty', 'TEAM LEADER', $area);
+
+        $this->actAs($leadEmpty);
+        $this->assertTrue(KpiSupervisorGuide::canAccess());
+
+        $guide = new KpiSupervisorGuide;
+        $this->assertFalse($guide->canCreateKpi());
+        $this->assertFalse($guide->canCreateReview());
+        $this->assertTrue($guide->canViewKpiList());
+        $this->assertTrue($guide->canViewReviewList());
+
+        $this->get('/admin/panduan-kpi-atasan')
+            ->assertOk()
+            ->assertDontSee($guide->getKpiCreateUrl())
+            ->assertDontSee($guide->getReviewCreateUrl())
+            ->assertSee($guide->getKpiListUrl())
+            ->assertSee($guide->getReviewListUrl());
+    }
+
+    private function actAs(User $user): void
+    {
+        $this->actingAs($user);
+        $this->resetAccessMemos();
     }
 
     private function renderGuide(): Testable
