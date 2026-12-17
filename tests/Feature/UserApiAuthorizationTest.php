@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\Role;
+use App\Models\JobLevel;
 use App\Models\User;
 use App\Services\ApprovalScopeService;
 use App\Services\DataAccessService;
@@ -12,10 +12,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\Sanctum;
+use Tests\Concerns\CreatesSpatiePermissionTables;
 use Tests\TestCase;
 
 class UserApiAuthorizationTest extends TestCase
 {
+    use CreatesSpatiePermissionTables;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -32,10 +35,11 @@ class UserApiAuthorizationTest extends TestCase
 
         DB::purge('sqlite');
         DB::setDefaultConnection('sqlite');
+        $this->createSpatiePermissionTables();
         ApprovalScopeService::clearMemo();
         DataAccessService::clearMemo();
 
-        Schema::create('roles', function (Blueprint $table): void {
+        Schema::create('job_levels', function (Blueprint $table): void {
             $table->id();
             $table->string('name')->unique();
             $table->timestamps();
@@ -68,7 +72,7 @@ class UserApiAuthorizationTest extends TestCase
 
     public function test_a_regular_api_user_cannot_update_another_account(): void
     {
-        $staffRole = Role::query()->create(['name' => 'STAFF']);
+        $staffRole = JobLevel::query()->create(['name' => 'STAFF']);
         $actor = $this->createUser('actor', $staffRole);
         $target = $this->createUser('target', $staffRole);
         Sanctum::actingAs($actor);
@@ -82,9 +86,9 @@ class UserApiAuthorizationTest extends TestCase
 
     public function test_a_manager_cannot_promote_a_managed_user_to_admin(): void
     {
-        $managerRole = Role::query()->create(['name' => 'MANAGER']);
-        $staffRole = Role::query()->create(['name' => 'STAFF']);
-        $adminRole = Role::query()->create(['name' => 'ADMIN']);
+        $managerRole = JobLevel::query()->create(['name' => 'MANAGER']);
+        $staffRole = JobLevel::query()->create(['name' => 'STAFF']);
+        $adminRole = JobLevel::query()->create(['name' => 'ADMIN']);
         $manager = $this->createUser('manager', $managerRole);
         $target = $this->createUser('managed-user', $staffRole, $manager);
         Sanctum::actingAs($manager);
@@ -98,8 +102,8 @@ class UserApiAuthorizationTest extends TestCase
 
     public function test_an_admin_can_still_update_a_user(): void
     {
-        $adminRole = Role::query()->create(['name' => 'ADMIN']);
-        $staffRole = Role::query()->create(['name' => 'STAFF']);
+        $adminRole = JobLevel::query()->create(['name' => 'ADMIN']);
+        $staffRole = JobLevel::query()->create(['name' => 'STAFF']);
         $admin = $this->createUser('admin', $adminRole);
         $target = $this->createUser('target', $staffRole);
         Sanctum::actingAs($admin);
@@ -115,8 +119,8 @@ class UserApiAuthorizationTest extends TestCase
 
     public function test_a_manager_cannot_rebind_a_managed_users_no_hp(): void
     {
-        $managerRole = Role::query()->create(['name' => 'MANAGER']);
-        $staffRole = Role::query()->create(['name' => 'STAFF']);
+        $managerRole = JobLevel::query()->create(['name' => 'MANAGER']);
+        $staffRole = JobLevel::query()->create(['name' => 'STAFF']);
         $manager = $this->createUser('manager-phone', $managerRole);
         $target = $this->createUser('managed-phone', $staffRole, $manager);
         $target->update(['no_hp' => '081211111111']);
@@ -135,7 +139,7 @@ class UserApiAuthorizationTest extends TestCase
 
     public function test_profile_endpoint_cannot_move_the_whatsapp_login_number(): void
     {
-        $staffRole = Role::query()->create(['name' => 'STAFF']);
+        $staffRole = JobLevel::query()->create(['name' => 'STAFF']);
         $user = $this->createUser('profile-phone', $staffRole);
         $user->update(['no_hp' => '081211111111']);
         Sanctum::actingAs($user);
@@ -151,9 +155,9 @@ class UserApiAuthorizationTest extends TestCase
 
     public function test_a_manager_only_sees_users_inside_their_approval_scope(): void
     {
-        $managerRole = Role::query()->create(['name' => 'MANAGER']);
-        $staffRole = Role::query()->create(['name' => 'STAFF']);
-        $adminRole = Role::query()->create(['name' => 'ADMIN']);
+        $managerRole = JobLevel::query()->create(['name' => 'MANAGER']);
+        $staffRole = JobLevel::query()->create(['name' => 'STAFF']);
+        $adminRole = JobLevel::query()->create(['name' => 'ADMIN']);
         $manager = $this->createUser('manager', $managerRole);
         $direct = $this->createUser('direct-report', $staffRole, $manager);
         $secondLevel = $this->createUser('second-level', $staffRole, $direct);
@@ -172,8 +176,8 @@ class UserApiAuthorizationTest extends TestCase
 
     public function test_nested_subordinates_do_not_escape_the_managers_scope(): void
     {
-        $managerRole = Role::query()->create(['name' => 'MANAGER']);
-        $staffRole = Role::query()->create(['name' => 'STAFF']);
+        $managerRole = JobLevel::query()->create(['name' => 'MANAGER']);
+        $staffRole = JobLevel::query()->create(['name' => 'STAFF']);
         $manager = $this->createUser('manager', $managerRole);
         $direct = $this->createUser('direct-report', $staffRole, $manager);
         $secondLevel = $this->createUser('second-level', $staffRole, $direct);
@@ -187,9 +191,9 @@ class UserApiAuthorizationTest extends TestCase
 
     public function test_supervisor_options_are_scoped_for_a_manager(): void
     {
-        $managerRole = Role::query()->create(['name' => 'MANAGER']);
-        $staffRole = Role::query()->create(['name' => 'STAFF']);
-        $adminRole = Role::query()->create(['name' => 'ADMIN']);
+        $managerRole = JobLevel::query()->create(['name' => 'MANAGER']);
+        $staffRole = JobLevel::query()->create(['name' => 'STAFF']);
+        $adminRole = JobLevel::query()->create(['name' => 'ADMIN']);
         $manager = $this->createUser('manager', $managerRole);
         $direct = $this->createUser('direct-report', $staffRole, $manager);
         $this->createUser('outside-scope', $staffRole);
@@ -202,7 +206,7 @@ class UserApiAuthorizationTest extends TestCase
         $this->assertEqualsCanonicalizing([$manager->id, $direct->id], $visibleIds);
     }
 
-    private function createUser(string $username, Role $role, ?User $approval = null): User
+    private function createUser(string $username, JobLevel $role, ?User $approval = null): User
     {
         return User::query()->create([
             'nama_lengkap' => strtoupper($username),

@@ -5,15 +5,15 @@ namespace Tests\Feature;
 use App\Filament\Resources\ApprovalRules\ApprovalRuleResource;
 use App\Filament\Resources\ApprovalRules\Pages\ManageApprovalRules;
 use App\Filament\Resources\Divisis\Pages\ManageDivisis;
-use App\Filament\Resources\Roles\Pages\ManageRoles;
+use App\Filament\Resources\JobLevels\Pages\ManageJobLevels;
 use App\Filament\Resources\TeamMembers\Pages\ListTeamMembers;
 use App\Filament\Resources\Users\Pages\ListUsers;
 use App\Filament\Resources\Users\UserResource;
 use App\Models\ApprovalRule;
 use App\Models\Area;
 use App\Models\Divisi;
+use App\Models\JobLevel;
 use App\Models\Position;
-use App\Models\Role;
 use App\Models\User;
 use App\Services\ApprovalResolverService;
 use App\Services\ApprovalScopeService;
@@ -45,8 +45,8 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_role_level_and_divisi_manager_relationships(): void
     {
-        $roleAdmin = Role::query()->create(['name' => 'ADMIN', 'level' => 100]);
-        $roleStaff = Role::query()->create(['name' => 'STAFF', 'level' => 10]);
+        $roleAdmin = JobLevel::query()->create(['name' => 'ADMIN', 'level' => 100]);
+        $roleStaff = JobLevel::query()->create(['name' => 'STAFF', 'level' => 10]);
 
         $this->assertSame(100, $roleAdmin->level);
         $this->assertSame(10, $roleStaff->level);
@@ -76,9 +76,9 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_approval_resolver_prefers_specific_rule_over_division_manager(): void
     {
-        $roleAdmin = Role::query()->create(['name' => 'ADMIN', 'level' => 100]);
-        $roleManager = Role::query()->create(['name' => 'MANAGER', 'level' => 40]);
-        $roleStaff = Role::query()->create(['name' => 'STAFF', 'level' => 10]);
+        $roleAdmin = JobLevel::query()->create(['name' => 'ADMIN', 'level' => 100]);
+        $roleManager = JobLevel::query()->create(['name' => 'MANAGER', 'level' => 40]);
+        $roleStaff = JobLevel::query()->create(['name' => 'STAFF', 'level' => 10]);
 
         $generalManager = User::query()->create([
             'nama_lengkap' => 'General Manager',
@@ -155,7 +155,7 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_inactive_rule_is_ignored(): void
     {
-        $roleAdmin = Role::query()->create(['name' => 'ADMIN', 'level' => 100]);
+        $roleAdmin = JobLevel::query()->create(['name' => 'ADMIN', 'level' => 100]);
         $approver = User::query()->create([
             'nama_lengkap' => 'Inactive Approver',
             'username' => 'inactive_lead',
@@ -188,7 +188,7 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_approval_resolver_skips_excluded_user_to_prevent_self_approval(): void
     {
-        $roleManager = Role::query()->create(['name' => 'MANAGER', 'level' => 40]);
+        $roleManager = JobLevel::query()->create(['name' => 'MANAGER', 'level' => 40]);
         $managerUser = User::query()->create([
             'nama_lengkap' => 'Division Manager',
             'username' => 'div_mgr',
@@ -221,7 +221,7 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_more_specific_rule_beats_a_higher_priority(): void
     {
-        $role = Role::query()->create(['name' => 'STAFF', 'level' => 10]);
+        $role = JobLevel::query()->create(['name' => 'STAFF', 'level' => 10]);
         $broadApprover = $this->makeUser('Broad Approver', 'broad_approver', $role);
         $specificApprover = $this->makeUser('Specific Approver', 'specific_approver', $role);
         $area = Area::query()->create(['name' => 'Medan']);
@@ -256,7 +256,7 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_same_specificity_prefers_higher_priority(): void
     {
-        $role = Role::query()->create(['name' => 'STAFF', 'level' => 10]);
+        $role = JobLevel::query()->create(['name' => 'STAFF', 'level' => 10]);
         $lowPriorityApprover = $this->makeUser('Low Priority Approver', 'low_priority', $role);
         $highPriorityApprover = $this->makeUser('High Priority Approver', 'high_priority', $role);
         $area = Area::query()->create(['name' => 'Priority Area']);
@@ -285,7 +285,7 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_same_priority_prefers_the_rule_with_more_matching_criteria(): void
     {
-        $role = Role::query()->create(['name' => 'STAFF', 'level' => 10]);
+        $role = JobLevel::query()->create(['name' => 'STAFF', 'level' => 10]);
         $broadApprover = $this->makeUser('Broad Same Priority', 'broad_same', $role);
         $specificApprover = $this->makeUser('Specific Same Priority', 'specific_same', $role);
         $area = Area::query()->create(['name' => 'Legal Area']);
@@ -318,7 +318,7 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_tied_rules_use_the_lowest_id(): void
     {
-        $role = Role::query()->create(['name' => 'STAFF', 'level' => 10]);
+        $role = JobLevel::query()->create(['name' => 'STAFF', 'level' => 10]);
         $firstApprover = $this->makeUser('First Tied Approver', 'first_tied', $role);
         $secondApprover = $this->makeUser('Second Tied Approver', 'second_tied', $role);
         $area = Area::query()->create(['name' => 'Audit Area']);
@@ -347,7 +347,7 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_rule_without_criteria_is_ignored_in_favor_of_a_specific_rule(): void
     {
-        $role = Role::query()->create(['name' => 'STAFF', 'level' => 10]);
+        $role = JobLevel::query()->create(['name' => 'STAFF', 'level' => 10]);
         $catchAllApprover = $this->makeUser('Catch All Approver', 'catch_all', $role);
         $specificApprover = $this->makeUser('Narrow Approver', 'narrow_approver', $role);
         $area = Area::query()->create(['name' => 'Warehouse Area']);
@@ -376,7 +376,7 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_rule_without_criteria_does_not_replace_the_division_manager(): void
     {
-        $role = Role::query()->create(['name' => 'MANAGER', 'level' => 40]);
+        $role = JobLevel::query()->create(['name' => 'MANAGER', 'level' => 40]);
         $manager = $this->makeUser('Warehouse Manager', 'warehouse_mgr', $role);
         $catchAllApprover = $this->makeUser('Global Approver', 'global_approver', $role);
         $area = Area::query()->create(['name' => 'Gudang Area']);
@@ -400,7 +400,7 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_approval_rule_requires_at_least_one_criterion(): void
     {
-        $role = Role::query()->create(['name' => 'STAFF', 'level' => 10]);
+        $role = JobLevel::query()->create(['name' => 'STAFF', 'level' => 10]);
         $approver = $this->makeUser('Rule Approver', 'rule_approver', $role);
 
         $this->expectException(ValidationException::class);
@@ -415,7 +415,7 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_force_deleting_approver_clears_the_rule_instead_of_deleting_it(): void
     {
-        $role = Role::query()->create(['name' => 'MANAGER', 'level' => 40]);
+        $role = JobLevel::query()->create(['name' => 'MANAGER', 'level' => 40]);
         $approver = $this->makeUser('Removable Approver', 'removable_approver', $role);
         $area = Area::query()->create(['name' => 'Procurement Area']);
         $divisi = Divisi::query()->create(['name' => 'Procurement', 'area_id' => $area->id]);
@@ -435,7 +435,7 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_bulk_approval_assignment_skips_self_and_cycles(): void
     {
-        $role = Role::query()->create(['name' => 'STAFF', 'level' => 10]);
+        $role = JobLevel::query()->create(['name' => 'STAFF', 'level' => 10]);
         $approver = $this->makeUser('Target Approver', 'target_approver', $role);
         $subordinate = $this->makeUser('Subordinate', 'subordinate_user', $role);
         $approver->update(['approval_id' => $subordinate->id]);
@@ -458,7 +458,7 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_bulk_sync_reports_updated_unchanged_cycle_and_unresolved_rows(): void
     {
-        $role = Role::query()->create(['name' => 'STAFF', 'level' => 10]);
+        $role = JobLevel::query()->create(['name' => 'STAFF', 'level' => 10]);
         $manager = $this->makeUser('Sync Manager', 'sync_manager', $role);
         $alreadyCorrect = $this->makeUser('Already Correct', 'already_correct', $role);
         $needsUpdate = $this->makeUser('Needs Update', 'needs_update', $role);
@@ -510,7 +510,7 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_archived_rule_approver_falls_through_to_division_manager(): void
     {
-        $role = Role::query()->create(['name' => 'STAFF', 'level' => 10]);
+        $role = JobLevel::query()->create(['name' => 'STAFF', 'level' => 10]);
         $archived = $this->makeUser('Archived Approver', 'archived_approver', $role);
         $manager = $this->makeUser('Live Manager', 'live_manager', $role);
         $area = Area::query()->create(['name' => 'Archive Area']);
@@ -533,7 +533,7 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_cyclic_rule_falls_through_to_a_safe_approver(): void
     {
-        $role = Role::query()->create(['name' => 'STAFF', 'level' => 10]);
+        $role = JobLevel::query()->create(['name' => 'STAFF', 'level' => 10]);
         $subject = $this->makeUser('Cycle Subject', 'cycle_subject', $role);
         $cyclicApprover = $this->makeUser('Cyclic Approver', 'cyclic_approver', $role);
         $safeApprover = $this->makeUser('Safe Approver', 'safe_approver', $role);
@@ -570,7 +570,7 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_negative_priority_and_level_are_rejected(): void
     {
-        $role = Role::query()->create(['name' => 'STAFF', 'level' => 10]);
+        $role = JobLevel::query()->create(['name' => 'STAFF', 'level' => 10]);
         $approver = $this->makeUser('Priority Approver', 'priority_approver', $role);
         $area = Area::query()->create(['name' => 'Grade Area']);
         $divisi = Divisi::query()->create(['name' => 'Grade Division', 'area_id' => $area->id]);
@@ -589,7 +589,7 @@ class ApprovalRuleHierarchyTest extends TestCase
         }
 
         try {
-            Role::query()->create(['name' => 'NEGATIF', 'level' => -5]);
+            JobLevel::query()->create(['name' => 'NEGATIF', 'level' => -5]);
             $this->fail('Level negatif harus ditolak.');
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey('level', $exception->errors());
@@ -598,8 +598,8 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_admin_can_manage_approval_rules_and_non_admin_cannot(): void
     {
-        $adminRole = Role::query()->create(['name' => 'ADMIN', 'level' => 100]);
-        $leaderRole = Role::query()->create(['name' => 'TEAM LEADER', 'level' => 20]);
+        $adminRole = JobLevel::query()->create(['name' => 'ADMIN', 'level' => 100]);
+        $leaderRole = JobLevel::query()->create(['name' => 'TEAM LEADER', 'level' => 20]);
         $admin = $this->makeUser('Panel Admin', 'panel_admin', $adminRole);
         $leader = $this->makeUser('Panel Leader', 'panel_leader', $leaderRole);
         $approver = $this->makeUser('Panel Approver', 'panel_approver', $leaderRole);
@@ -662,7 +662,7 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_admin_can_save_role_grade_and_division_manager_from_the_panel(): void
     {
-        $adminRole = Role::query()->create(['name' => 'ADMIN', 'level' => 100]);
+        $adminRole = JobLevel::query()->create(['name' => 'ADMIN', 'level' => 100]);
         $admin = $this->makeUser('Grade Admin', 'grade_admin', $adminRole);
         $manager = $this->makeUser('Division Head', 'division_head', $adminRole);
         $area = Area::query()->create(['name' => 'Grade Area']);
@@ -670,7 +670,7 @@ class ApprovalRuleHierarchyTest extends TestCase
         $this->actingAs($admin);
         Livewire::actingAs($admin);
 
-        Livewire::test(ManageRoles::class)
+        Livewire::test(ManageJobLevels::class)
             ->callAction('create', [
                 'name' => 'SUPERVISOR',
                 'level' => 30,
@@ -678,13 +678,13 @@ class ApprovalRuleHierarchyTest extends TestCase
             ])
             ->assertHasNoActionErrors();
 
-        $this->assertDatabaseHas('roles', [
+        $this->assertDatabaseHas('job_levels', [
             'name' => 'SUPERVISOR',
             'level' => 30,
             'requires_approval' => true,
         ]);
 
-        Livewire::test(ManageRoles::class)
+        Livewire::test(ManageJobLevels::class)
             ->callAction('create', [
                 'name' => 'NEGATIF PANEL',
                 'level' => -1,
@@ -709,7 +709,7 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_partial_criterion_mismatch_does_not_use_that_rule(): void
     {
-        $role = Role::query()->create(['name' => 'STAFF', 'level' => 10]);
+        $role = JobLevel::query()->create(['name' => 'STAFF', 'level' => 10]);
         $broadApprover = $this->makeUser('Broad Match', 'broad_match', $role);
         $narrowApprover = $this->makeUser('Narrow Miss', 'narrow_miss', $role);
         $area = Area::query()->create(['name' => 'Mismatch Area']);
@@ -743,7 +743,7 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_inactive_rule_falls_through_to_the_division_manager(): void
     {
-        $role = Role::query()->create(['name' => 'MANAGER', 'level' => 40]);
+        $role = JobLevel::query()->create(['name' => 'MANAGER', 'level' => 40]);
         $manager = $this->makeUser('Inactive Fallback Manager', 'inactive_fallback_mgr', $role);
         $ruled = $this->makeUser('Inactive Rule Approver', 'inactive_rule_approver', $role);
         $area = Area::query()->create(['name' => 'Inactive Fallback Area']);
@@ -770,7 +770,7 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_wrong_area_does_not_match_an_area_rule(): void
     {
-        $role = Role::query()->create(['name' => 'STAFF', 'level' => 10]);
+        $role = JobLevel::query()->create(['name' => 'STAFF', 'level' => 10]);
         $approver = $this->makeUser('Area Approver', 'area_approver', $role);
         $jakarta = Area::query()->create(['name' => 'Jakarta Rule']);
         $surabaya = Area::query()->create(['name' => 'Surabaya Rule']);
@@ -789,7 +789,7 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_same_specificity_skips_a_cyclic_higher_priority_rule(): void
     {
-        $role = Role::query()->create(['name' => 'STAFF', 'level' => 10]);
+        $role = JobLevel::query()->create(['name' => 'STAFF', 'level' => 10]);
         $subject = $this->makeUser('Priority Subject', 'priority_subject', $role);
         $cyclic = $this->makeUser('Priority Cyclic', 'priority_cyclic', $role);
         $safe = $this->makeUser('Priority Safe', 'priority_safe', $role);
@@ -823,7 +823,7 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_three_hop_approval_cycle_is_rejected_and_unrelated_links_are_not(): void
     {
-        $role = Role::query()->create(['name' => 'STAFF', 'level' => 10]);
+        $role = JobLevel::query()->create(['name' => 'STAFF', 'level' => 10]);
         $first = $this->makeUser('Hop One', 'hop_one', $role);
         $second = $this->makeUser('Hop Two', 'hop_two', $role);
         $third = $this->makeUser('Hop Three', 'hop_three', $role);
@@ -838,7 +838,7 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_resolution_reasons_do_not_leak_between_calls(): void
     {
-        $role = Role::query()->create(['name' => 'STAFF', 'level' => 10]);
+        $role = JobLevel::query()->create(['name' => 'STAFF', 'level' => 10]);
         $subject = $this->makeUser('Leak Subject', 'leak_subject', $role);
         $cyclic = $this->makeUser('Leak Cyclic', 'leak_cyclic', $role);
         $manager = $this->makeUser('Leak Manager', 'leak_manager', $role);
@@ -872,7 +872,7 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_soft_deleted_manager_is_ignored_until_a_live_rule_matches(): void
     {
-        $role = Role::query()->create(['name' => 'MANAGER', 'level' => 40]);
+        $role = JobLevel::query()->create(['name' => 'MANAGER', 'level' => 40]);
         $manager = $this->makeUser('Deleted Head', 'deleted_head', $role);
         $replacement = $this->makeUser('Replacement Lead', 'replacement_lead', $role);
         $area = Area::query()->create(['name' => 'Deleted Head Area']);
@@ -898,7 +898,7 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_clearing_every_criterion_is_rejected(): void
     {
-        $role = Role::query()->create(['name' => 'STAFF', 'level' => 10]);
+        $role = JobLevel::query()->create(['name' => 'STAFF', 'level' => 10]);
         $approver = $this->makeUser('Criterion Approver', 'criterion_approver', $role);
         $area = Area::query()->create(['name' => 'Criterion Area']);
         $divisi = Divisi::query()->create(['name' => 'Criterion Division', 'area_id' => $area->id]);
@@ -927,7 +927,7 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_zero_priority_and_level_are_allowed(): void
     {
-        $role = Role::query()->create(['name' => 'TRAINEE', 'level' => 0]);
+        $role = JobLevel::query()->create(['name' => 'TRAINEE', 'level' => 0]);
         $approver = $this->makeUser('Zero Approver', 'zero_approver', $role);
         $area = Area::query()->create(['name' => 'Zero Area']);
         $divisi = Divisi::query()->create(['name' => 'Zero Division', 'area_id' => $area->id]);
@@ -947,7 +947,7 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_suggestion_text_explains_a_match_a_cycle_and_self_approval(): void
     {
-        $role = Role::query()->create(['name' => 'STAFF', 'level' => 10]);
+        $role = JobLevel::query()->create(['name' => 'STAFF', 'level' => 10]);
         $subject = $this->makeUser('Suggestion Subject', 'suggestion_subject', $role);
         $approver = $this->makeUser('Suggestion Approver', 'suggestion_approver', $role);
         $area = Area::query()->create(['name' => 'Suggestion Area']);
@@ -998,7 +998,7 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_bulk_sync_reaches_the_best_approver_regardless_of_selection_order(): void
     {
-        $role = Role::query()->create(['name' => 'STAFF', 'level' => 10]);
+        $role = JobLevel::query()->create(['name' => 'STAFF', 'level' => 10]);
         $safe = $this->makeUser('Order Safe', 'order_safe', $role);
         $blocked = $this->makeUser('Order Blocked', 'order_blocked', $role);
         $mover = $this->makeUser('Order Mover', 'order_mover', $role);
@@ -1057,7 +1057,7 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_bulk_sync_upgrades_a_temporary_manager_fallback_after_the_cycle_breaks(): void
     {
-        $role = Role::query()->create(['name' => 'STAFF', 'level' => 10]);
+        $role = JobLevel::query()->create(['name' => 'STAFF', 'level' => 10]);
         $manager = $this->makeUser('Upgrade Manager', 'upgrade_manager', $role);
         $blocked = $this->makeUser('Upgrade Blocked', 'upgrade_blocked', $role);
         $mover = $this->makeUser('Upgrade Mover', 'upgrade_mover', $role);
@@ -1104,7 +1104,7 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_bulk_sync_reports_when_the_only_candidate_is_the_employee(): void
     {
-        $role = Role::query()->create(['name' => 'MANAGER', 'level' => 40]);
+        $role = JobLevel::query()->create(['name' => 'MANAGER', 'level' => 40]);
         $manager = $this->makeUser('Self Head', 'self_head', $role);
         $area = Area::query()->create(['name' => 'Self Head Area']);
         $divisi = Divisi::query()->create([
@@ -1132,7 +1132,7 @@ class ApprovalRuleHierarchyTest extends TestCase
 
     public function test_conflicting_batch_keeps_an_acyclic_result(): void
     {
-        $role = Role::query()->create(['name' => 'STAFF', 'level' => 10]);
+        $role = JobLevel::query()->create(['name' => 'STAFF', 'level' => 10]);
         $first = $this->makeUser('Conflict First', 'conflict_first', $role);
         $second = $this->makeUser('Conflict Second', 'conflict_second', $role);
         $bridge = $this->makeUser('Conflict Bridge', 'conflict_bridge', $role);
@@ -1180,7 +1180,7 @@ class ApprovalRuleHierarchyTest extends TestCase
         $this->assertFalse(ApprovalResolverService::createsApprovalCycle((int) $first->id, (int) $first->approval_id));
     }
 
-    private function makeUser(string $name, string $username, Role $role): User
+    private function makeUser(string $name, string $username, JobLevel $role): User
     {
         return User::query()->create([
             'nama_lengkap' => $name,

@@ -4,9 +4,9 @@ namespace Tests\Feature;
 
 use App\Models\Area;
 use App\Models\Divisi;
+use App\Models\JobLevel;
 use App\Models\Kpi;
 use App\Models\KpiDetail;
-use App\Models\Role;
 use App\Models\User;
 use App\Services\LeaderboardScoreService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -24,7 +24,7 @@ class AnalyticsPerformanceTest extends TestCase
 
         $area = Area::create(['name' => 'Analytics Area']);
         $division = Divisi::create(['name' => 'Analytics Division', 'area_id' => $area->id]);
-        $role = Role::create(['name' => 'ANALYTICS TEST']);
+        $role = JobLevel::create(['name' => 'ANALYTICS TEST']);
         $user = User::create([
             'nama_lengkap' => 'Analytics User',
             'username' => 'analytics-user',
@@ -85,7 +85,7 @@ class AnalyticsPerformanceTest extends TestCase
 
         $area = Area::create(['name' => 'Hydrate Area']);
         $division = Divisi::create(['name' => 'Hydrate Division', 'area_id' => $area->id]);
-        $role = Role::create(['name' => 'HYDRATE TEST']);
+        $role = JobLevel::create(['name' => 'HYDRATE TEST']);
         $first = User::create([
             'nama_lengkap' => 'Hydrate First',
             'username' => 'hydrate-first',

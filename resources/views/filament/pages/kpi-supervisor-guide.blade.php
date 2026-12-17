@@ -357,23 +357,33 @@
             </div>
         </x-filament::section>
 
-        <x-filament::section>
-            <x-slot name="heading">Aksi Cepat</x-slot>
+        @if ($this->canCreateKpi() || $this->canViewKpiList() || $this->canCreateReview() || $this->canViewReviewList())
+            <x-filament::section>
+                <x-slot name="heading">Aksi Cepat</x-slot>
 
-            <div class="flex flex-wrap gap-3">
-                <x-filament::button tag="a" href="{{ $this->getKpiCreateUrl() }}" icon="heroicon-m-plus">
-                    Buat KPI Bulanan
-                </x-filament::button>
-                <x-filament::button tag="a" href="{{ $this->getKpiListUrl() }}" color="gray" icon="heroicon-m-list-bullet">
-                    Lihat Daftar KPI
-                </x-filament::button>
-                <x-filament::button tag="a" href="{{ $this->getReviewCreateUrl() }}" color="success" icon="heroicon-m-star">
-                    Input Penilaian Bulanan
-                </x-filament::button>
-                <x-filament::button tag="a" href="{{ $this->getReviewListUrl() }}" color="gray" icon="heroicon-m-clipboard-document-list">
-                    Lihat Riwayat Penilaian
-                </x-filament::button>
-            </div>
-        </x-filament::section>
+                <div class="flex flex-wrap gap-3">
+                    @if ($this->canCreateKpi())
+                        <x-filament::button tag="a" href="{{ $this->getKpiCreateUrl() }}" icon="heroicon-m-plus">
+                            Buat KPI Bulanan
+                        </x-filament::button>
+                    @endif
+                    @if ($this->canViewKpiList())
+                        <x-filament::button tag="a" href="{{ $this->getKpiListUrl() }}" color="gray" icon="heroicon-m-list-bullet">
+                            Lihat Daftar KPI
+                        </x-filament::button>
+                    @endif
+                    @if ($this->canCreateReview())
+                        <x-filament::button tag="a" href="{{ $this->getReviewCreateUrl() }}" color="success" icon="heroicon-m-star">
+                            Input Penilaian Bulanan
+                        </x-filament::button>
+                    @endif
+                    @if ($this->canViewReviewList())
+                        <x-filament::button tag="a" href="{{ $this->getReviewListUrl() }}" color="gray" icon="heroicon-m-clipboard-document-list">
+                            Lihat Riwayat Penilaian
+                        </x-filament::button>
+                    @endif
+                </div>
+            </x-filament::section>
+        @endif
     </div>
 </x-filament-panels::page>

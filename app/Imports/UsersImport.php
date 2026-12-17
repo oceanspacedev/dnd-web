@@ -4,8 +4,8 @@ namespace App\Imports;
 
 use App\Models\Area;
 use App\Models\Divisi;
+use App\Models\JobLevel;
 use App\Models\Position;
-use App\Models\Role;
 use App\Models\User;
 use App\Services\DataAccessService;
 use Exception;
@@ -105,7 +105,7 @@ class UsersImport implements ToModel, WithHeadingRow
             // Role lookup (case-insensitive & whitespace tolerant)
             $role = null;
             if ($roleInput !== '') {
-                $role = Role::whereRaw('LOWER(name) = ?', [strtolower($roleInput)])
+                $role = JobLevel::whereRaw('LOWER(name) = ?', [strtolower($roleInput)])
                     ->orWhereRaw('LOWER(REPLACE(name, " ", "")) = ?', [strtolower(preg_replace('/\s+/', '', $roleInput))])
                     ->first();
             }
@@ -123,6 +123,7 @@ class UsersImport implements ToModel, WithHeadingRow
                     ->first();
 
                 if (! $area) {
+                    $this->ensureCanCreate(Area::class, 'Area', $areaInput);
                     $area = Area::create(['name' => $areaInput]);
                 }
             }
@@ -140,6 +141,7 @@ class UsersImport implements ToModel, WithHeadingRow
                     ->first();
 
                 if (! $divisi) {
+                    $this->ensureCanCreate(Divisi::class, 'Divisi', $divisiInput);
                     $divisi = Divisi::create([
                         'name' => $divisiInput,
                         'area_id' => $area->id,
@@ -411,7 +413,7 @@ class UsersImport implements ToModel, WithHeadingRow
      * memberi role ADMIN / akses seluruh badan usaha atau membuka pengaturan penilaian). Baris lain tetap diproses,
      * jadi file yang menurunkan semua super admin tetap menyisakan satu.
      */
-    protected function ensureAnotherGlobalAdminRemains(User $user, Role $role): void
+    protected function ensureAnotherGlobalAdminRemains(User $user, JobLevel $role): void
     {
         // Nilai yang tersimpan, bukan relasi role yang mungkin sudah dimuat.
         $isGlobalAdmin = User::isAdminRoleId($user->getOriginal('role_id'))
@@ -464,9 +466,23 @@ class UsersImport implements ToModel, WithHeadingRow
         $position = Position::whereRaw('LOWER(name) = ?', [strtolower($normalizedName)])->first();
 
         if (! $position) {
+            $this->ensureCanCreate(Position::class, 'Posisi', $normalizedName);
             $position = Position::create(['name' => $normalizedName]);
         }
 
         return $position->id;
+    }
+
+    /**
+     * Area, Divisi, dan Posisi adalah master data: import oleh akun yang login hanya membuat yang belum ada bila
+     * policy-nya mengizinkan (permission Create:X). Tanpa login (CLI, seeder) tetap dibuat seperti sebelumnya.
+     *
+     * @param  class-string<Model>  $model
+     */
+    protected function ensureCanCreate(string $model, string $label, string $name): void
+    {
+        if (auth()->check() && ! auth()->user()->can('create', $model)) {
+            throw new Exception("Anda tidak memiliki izin untuk membuat {$label} baru: {$name}");
+        }
     }
 }

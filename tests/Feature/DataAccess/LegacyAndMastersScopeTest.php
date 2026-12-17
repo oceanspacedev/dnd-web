@@ -5,17 +5,18 @@ namespace Tests\Feature\DataAccess;
 use App\Filament\Resources\ApprovalRules\ApprovalRuleResource;
 use App\Filament\Resources\Areas\AreaResource;
 use App\Filament\Resources\Divisis\DivisiResource;
+use App\Filament\Resources\JobLevels\JobLevelResource;
 use App\Filament\Resources\KpiCategories\KpiCategoryResource;
 use App\Filament\Resources\KpiDescriptions\KpiDescriptionResource;
 use App\Filament\Resources\KpiReminderSettings\KpiReminderSettingResource;
 use App\Filament\Resources\KpiReminderSettings\Pages\ListKpiReminderSettings;
 use App\Filament\Resources\Positions\PositionResource;
-use App\Filament\Resources\Roles\RoleResource;
 use App\Models\ApprovalRule;
 use App\Models\Area;
 use App\Models\Daily;
 use App\Models\DailyLog;
 use App\Models\Divisi;
+use App\Models\JobLevel;
 use App\Models\KpiCategory;
 use App\Models\KpiDescription;
 use App\Models\KpiReminderSetting;
@@ -23,7 +24,6 @@ use App\Models\Monthly;
 use App\Models\Overopen;
 use App\Models\Position;
 use App\Models\Request as TodoRequest;
-use App\Models\Role;
 use App\Models\User;
 use App\Models\Weekly;
 use App\Support\ObservabilityAccess;
@@ -519,7 +519,7 @@ class LegacyAndMastersScopeTest extends TestCase
         $records = [
             Area::class => $this->uls,
             Divisi::class => $this->fixtureDivisi($this->uls),
-            Role::class => $this->fixtureRole('STAFF'),
+            JobLevel::class => $this->fixtureRole('STAFF'),
             Position::class => Position::query()->create(['name' => 'POSISI SCOPE']),
             KpiCategory::class => KpiCategory::query()->create(['name' => 'KATEGORI SCOPE']),
             ApprovalRule::class => ApprovalRule::query()->create(['name' => 'Aturan', 'area_id' => $this->uls->id, 'approver_id' => $this->superAdmin->id]),
@@ -578,7 +578,7 @@ class LegacyAndMastersScopeTest extends TestCase
         $resources = [
             AreaResource::class,
             DivisiResource::class,
-            RoleResource::class,
+            JobLevelResource::class,
             PositionResource::class,
             ApprovalRuleResource::class,
             KpiCategoryResource::class,
@@ -643,15 +643,27 @@ class LegacyAndMastersScopeTest extends TestCase
         $this->assertFalse(Gate::forUser($this->scopedAdmin)->allows('viewLogViewer'));
         $this->assertFalse(Gate::forUser($this->scopedAdmin)->allows('downloadLogFile'));
 
-        $this->actingAs($this->scopedAdmin);
-        $rendered = view('filament.partials.sidebar-observability')->render();
-        $this->assertStringNotContainsString('/horizon', $rendered);
-        $this->assertStringNotContainsString('/log-viewer', $rendered);
+        foreach (['downloadLogFile', 'downloadLogFolder', 'deleteLogFile', 'deleteLogFolder'] as $ability) {
+            $this->assertTrue(Gate::forUser($this->superAdmin)->allows($ability), $ability);
+            $this->assertFalse(Gate::forUser($this->scopedAdmin)->allows($ability), $ability);
+        }
 
-        $this->actingAs($this->superAdmin);
-        $rendered = view('filament.partials.sidebar-observability')->render();
-        $this->assertStringContainsString('/horizon', $rendered);
-        $this->assertStringContainsString('/log-viewer', $rendered);
+        $horizon = 'href="'.url('/horizon').'"';
+        $logViewer = 'href="'.url('/log-viewer').'"';
+
+        $this->actingAs($this->scopedAdmin)->get('/horizon')->assertForbidden();
+        $this->actingAs($this->scopedAdmin)
+            ->get('/admin')
+            ->assertOk()
+            ->assertDontSee($horizon, false)
+            ->assertDontSee($logViewer, false);
+
+        $this->actingAs($this->superAdmin)->get('/horizon')->assertOk();
+        $this->actingAs($this->superAdmin)
+            ->get('/admin')
+            ->assertOk()
+            ->assertSee($horizon, false)
+            ->assertSee($logViewer, false);
     }
 
     // ==========================================

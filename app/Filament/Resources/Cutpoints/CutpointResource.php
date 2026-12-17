@@ -16,7 +16,6 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
-use Filament\Tables;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
@@ -79,7 +78,7 @@ class CutpointResource extends Resource
             DataAccessService::scopeOwnedRecords($query, $user, $query->qualifyColumn('id'));
 
             return $writable
-                ? $query->whereDoesntHave('role', fn (Builder $role) => $role->where('name', User::ROLE_ADMIN))
+                ? DataAccessService::scopeAdminAccounts($query, exclude: true)
                 : $query;
         }
 
@@ -240,7 +239,7 @@ class CutpointResource extends Resource
                     ->searchable()
                     ->visible(fn () => auth()->user()?->can('create', Cutpoint::class)),
                 Filter::make('periode')
-                    ->schema([
+                    ->form([
                         TextInput::make('periode')
                             ->label('Periode')
                             ->maxLength(7)
@@ -264,11 +263,6 @@ class CutpointResource extends Resource
                     ->modalWidth('md'),
                 DeleteAction::make(),
             ]);
-        // ->bulkActions([
-        //     Tables\Actions\BulkActionGroup::make([
-        //         Tables\Actions\DeleteBulkAction::make(),
-        //     ]),
-        // ]);
     }
 
     public static function getPages(): array
@@ -291,7 +285,7 @@ class CutpointResource extends Resource
         // dicek per baris dari badan usaha & role pemilik: muat sekaligus agar tidak ada query per baris.
         if (DataAccessService::isAreaScopedAdmin($user)) {
             return DataAccessService::scopeOwnedRecords($query, $user, $query->qualifyColumn('user_id'))
-                ->with('user.role');
+                ->with(DataAccessService::adminRelations('user'));
         }
 
         if ($user?->can('create', Cutpoint::class)) {

@@ -236,7 +236,7 @@ class WorkJournalResource extends Resource
         // Hak lihat/edit/hapus admin per badan usaha dicek per baris dari badan usaha & role pemilik:
         // muat sekaligus agar tidak ada query per baris.
         if (DataAccessService::isAreaScopedAdmin($user)) {
-            $query->with('user.role');
+            $query->with(DataAccessService::adminRelations('user'));
         }
 
         return $query;

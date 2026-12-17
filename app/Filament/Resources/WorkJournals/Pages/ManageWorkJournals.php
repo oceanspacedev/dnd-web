@@ -32,7 +32,7 @@ class ManageWorkJournals extends ManageRecords
                 ->modalHeading('Buat Rekap Jurnal')
                 ->modalDescription('Pilih rentang tanggal untuk merangkum seluruh aktivitas kerja Anda.')
                 ->modalWidth('md')
-                ->form([
+                ->schema([
                     DatePicker::make('date_from')
                         ->label('Dari Tanggal')
                         ->default(fn () => now()->startOfMonth()->toDateString())

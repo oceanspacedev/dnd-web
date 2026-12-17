@@ -14,6 +14,7 @@ use App\Filament\Resources\Cutpoints\Pages\ManageCutpoints;
 use App\Filament\Resources\Divisis\Pages\ManageDivisis;
 use App\Filament\Resources\EmployeeReviews\Pages\CreateEmployeeReview;
 use App\Filament\Resources\EmployeeReviews\Pages\ListEmployeeReviews;
+use App\Filament\Resources\JobLevels\Pages\ManageJobLevels;
 use App\Filament\Resources\KpiCategories\Pages\ManageKpiCategories;
 use App\Filament\Resources\KpiDescriptions\Pages\ManageKpiDescriptions;
 use App\Filament\Resources\KpiReminderSettings\Pages\CreateKpiReminderSetting;
@@ -21,7 +22,6 @@ use App\Filament\Resources\KpiReminderSettings\Pages\ListKpiReminderSettings;
 use App\Filament\Resources\Kpis\Pages\CreateKpi;
 use App\Filament\Resources\Kpis\Pages\ListKpis;
 use App\Filament\Resources\Positions\Pages\ManagePositions;
-use App\Filament\Resources\Roles\Pages\ManageRoles;
 use App\Filament\Resources\Users\Pages\CreateUser;
 use App\Filament\Resources\Users\Pages\ListUsers;
 use App\Filament\Resources\WorkJournals\Pages\ManageWorkJournals;
@@ -32,11 +32,11 @@ use App\Models\Attendance;
 use App\Models\Cutpoint;
 use App\Models\Divisi;
 use App\Models\EmployeeReview;
+use App\Models\JobLevel;
 use App\Models\KpiCategory;
 use App\Models\KpiDescription;
 use App\Models\KpiReminderSetting;
 use App\Models\Position;
-use App\Models\Role;
 use App\Models\User;
 use App\Models\WorkJournal;
 use App\Services\ApprovalScopeService;
@@ -54,7 +54,7 @@ class FilamentResourceCrudTest extends TestCase
 
     private User $staff;
 
-    private Role $staffRole;
+    private JobLevel $staffRole;
 
     private Area $area;
 
@@ -67,8 +67,8 @@ class FilamentResourceCrudTest extends TestCase
         parent::setUp();
         ApprovalScopeService::clearMemo();
 
-        $adminRole = Role::query()->create(['name' => 'ADMIN', 'requires_approval' => false]);
-        $this->staffRole = Role::query()->create(['name' => 'STAFF', 'requires_approval' => true]);
+        $adminRole = JobLevel::query()->create(['name' => 'ADMIN', 'requires_approval' => false]);
+        $this->staffRole = JobLevel::query()->create(['name' => 'STAFF', 'requires_approval' => true]);
         $this->area = Area::query()->create(['name' => 'AREA PANEL']);
         $this->divisi = Divisi::query()->create([
             'name' => 'DIVISI PANEL',
@@ -111,7 +111,7 @@ class FilamentResourceCrudTest extends TestCase
         Livewire::test(ManageAreas::class)->assertSuccessful();
         Livewire::test(ManageDivisis::class)->assertSuccessful();
         Livewire::test(ManagePositions::class)->assertSuccessful();
-        Livewire::test(ManageRoles::class)->assertSuccessful();
+        Livewire::test(ManageJobLevels::class)->assertSuccessful();
         Livewire::test(ManageApprovalRules::class)->assertSuccessful();
         Livewire::test(ManageKpiCategories::class)->assertSuccessful();
         Livewire::test(ManageKpiDescriptions::class)->assertSuccessful();
@@ -153,14 +153,14 @@ class FilamentResourceCrudTest extends TestCase
             ->callAction(TestAction::make('edit')->table($position), ['name' => 'POSISI LIVEWIRE EDIT'])
             ->assertHasNoActionErrors();
 
-        Livewire::test(ManageRoles::class)
+        Livewire::test(ManageJobLevels::class)
             ->callAction('create', [
                 'name' => 'ROLE LIVEWIRE',
                 'requires_approval' => false,
             ])
             ->assertHasNoActionErrors();
-        $role = Role::query()->where('name', 'ROLE LIVEWIRE')->firstOrFail();
-        Livewire::test(ManageRoles::class)
+        $role = JobLevel::query()->where('name', 'ROLE LIVEWIRE')->firstOrFail();
+        Livewire::test(ManageJobLevels::class)
             ->callAction(TestAction::make('edit')->table($role), [
                 'name' => 'ROLE LIVEWIRE EDIT',
                 'requires_approval' => true,
@@ -196,7 +196,7 @@ class FilamentResourceCrudTest extends TestCase
         Livewire::test(ManageAreas::class)
             ->callAction(TestAction::make('delete')->table($area))
             ->assertHasNoActionErrors();
-        Livewire::test(ManageRoles::class)
+        Livewire::test(ManageJobLevels::class)
             ->callAction(TestAction::make('delete')->table($role))
             ->assertHasNoActionErrors();
     }
@@ -284,7 +284,7 @@ class FilamentResourceCrudTest extends TestCase
         $this->assertTrue(KpiReminderSetting::query()->where('title', 'Pengingat panel CRUD')->exists());
     }
 
-    private function makeUser(string $username, Role $role, ?User $approval = null): User
+    private function makeUser(string $username, JobLevel $role, ?User $approval = null): User
     {
         return User::query()->create([
             'nama_lengkap' => strtoupper($username),

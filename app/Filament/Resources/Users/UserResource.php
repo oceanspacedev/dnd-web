@@ -10,9 +10,9 @@ use App\Jobs\SendKpiReminderEmailJob;
 use App\Jobs\SendKpiReminderWhatsAppJob;
 use App\Models\Area;
 use App\Models\Divisi;
+use App\Models\JobLevel;
 use App\Models\KpiReminderSetting;
 use App\Models\Position;
-use App\Models\Role;
 use App\Models\User;
 use App\Policies\AttendancePolicy;
 use App\Policies\UserPolicy;
@@ -50,12 +50,14 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
+use STS\FilamentImpersonate\Actions\Impersonate;
 
 /**
  * Menu Karyawan: karyawan di badan usaha (users.area_id) yang menjadi cakupan akses data admin.
@@ -113,6 +115,14 @@ class UserResource extends Resource
     /**
      * Tab Arsip (karyawan yang dihapus) tersedia di menu Karyawan.
      */
+    /**
+     * Aksi "Masuk sebagai" hanya ada di menu Karyawan; Tim Saya mewarisi tabel dan halaman edit tanpa aksi ini.
+     */
+    public static function canImpersonateUsers(): bool
+    {
+        return true;
+    }
+
     public static function canViewArchived(): bool
     {
         return true;
@@ -409,7 +419,7 @@ class UserResource extends Resource
                                 if (! $roleId) {
                                     return false;
                                 }
-                                $role = Role::find($roleId);
+                                $role = JobLevel::find($roleId);
 
                                 return (bool) ($role?->requires_approval);
                             })
@@ -731,8 +741,8 @@ class UserResource extends Resource
     }
 
     /**
-     * Penjaga sisi server: data login akun yang terkunci tidak boleh berubah, dan username user khusus kehadiran
-     * seluruh badan usaha (AttendancePolicy) hanya boleh dipakai super admin.
+     * Penjaga sisi server: data login akun yang terkunci tidak boleh berubah, dan username yang dicadangkan
+     * (AttendancePolicy::isGlobalAttendanceUsername) hanya boleh dipakai super admin.
      *
      * @param  array<string, mixed>  $data
      */
@@ -844,7 +854,7 @@ class UserResource extends Resource
 
         if (! DataAccessService::anotherGlobalAdminExists($record)) {
             throw ValidationException::withMessages([
-                'data.role_id' => 'Minimal harus ada satu admin dengan akses seluruh area.',
+                'data.role_id' => DataAccessService::LAST_GLOBAL_ADMIN_MESSAGE,
             ]);
         }
     }
@@ -1724,7 +1734,7 @@ class UserResource extends Resource
                         && static::isRecordInActorScope($record))
                     ->modalHeading(fn (User $record) => "Kirim Pengingat KPI ke {$record->nama_lengkap}")
                     ->modalSubmitActionLabel('Kirim Pengingat')
-                    ->form([
+                    ->schema([
                         Select::make('type')
                             ->label('Tipe Pengingat')
                             ->options([
@@ -1892,6 +1902,14 @@ class UserResource extends Resource
                             $skippedChannels,
                         );
                     }),
+                Impersonate::make()
+                    ->requiresConfirmation()
+                    ->modalHeading(fn (User $record): string => __('filament-impersonate::action.modal_heading', ['name' => filament()->getUserName($record)]))
+                    ->modalDescription(__('filament-impersonate::action.modal_description'))
+                    ->modalSubmitActionLabel(__('filament-impersonate::action.modal_submit'))
+                    ->redirectTo(fn (): string => filament()->getUrl())
+                    ->backTo(fn (): string => UserResource::getUrl('index'))
+                    ->hidden(fn (): bool => ! static::canImpersonateUsers()),
                 EditAction::make(),
                 DeleteAction::make(),
                 RestoreAction::make(),
@@ -1909,7 +1927,7 @@ class UserResource extends Resource
                         ->modalDescription('Pilih posisi baru yang akan diterapkan ke seluruh karyawan yang telah dicentang.')
                         ->modalSubmitActionLabel('Terapkan Posisi Baru')
                         ->authorizeIndividualRecords('update')
-                        ->form([
+                        ->schema([
                             Select::make('position_id')
                                 ->label('Posisi Baru')
                                 ->options(fn (): array => Position::orderBy('name')->pluck('name', 'id')->all())
@@ -1921,7 +1939,12 @@ class UserResource extends Resource
                                         ->label('Nama Posisi Baru')
                                         ->required(),
                                 ])
-                                ->createOptionUsing(fn (array $data): int => (int) Position::create($data)->getKey()),
+                                ->createOptionAction(fn (Action $action): Action => $action->visible(fn (): bool => (bool) static::actor()?->can('create', Position::class)))
+                                ->createOptionUsing(function (array $data): int {
+                                    abort_unless((bool) static::actor()?->can('create', Position::class), 403);
+
+                                    return (int) Position::create($data)->getKey();
+                                }),
                         ])
                         ->action(function (Collection $records, array $data): void {
                             $position = Position::find($data['position_id']);
@@ -1951,7 +1974,7 @@ class UserResource extends Resource
                         ->modalDescription('Pilih area baru yang akan diterapkan ke seluruh karyawan yang telah dicentang.')
                         ->modalSubmitActionLabel('Terapkan Area Baru')
                         ->authorizeIndividualRecords('update')
-                        ->form([
+                        ->schema([
                             Select::make('area_id')
                                 ->label('Area Baru')
                                 ->options(fn (): array => static::bulkAreaOptions())
@@ -1982,7 +2005,7 @@ class UserResource extends Resource
                         ->modalDescription('Pilih atasan baru yang akan ditetapkan untuk seluruh karyawan yang telah dicentang.')
                         ->modalSubmitActionLabel('Terapkan Atasan Baru')
                         ->authorizeIndividualRecords('update')
-                        ->form([
+                        ->schema([
                             Select::make('approval_id')
                                 ->label('Approval Line Baru')
                                 ->options(function (): array {
@@ -2031,13 +2054,35 @@ class UserResource extends Resource
                         ->deselectRecordsAfterCompletion(),
                     // Periksa policy per karyawan (UserPolicy tidak punya deleteAny/restoreAny/forceDeleteAny).
                     DeleteBulkAction::make()
-                        ->authorizeIndividualRecords(),
+                        ->authorizeIndividualRecords()
+                        ->before(fn (BulkAction $action, EloquentCollection $records) => static::keepLastGlobalAdmin($action, $records)),
                     RestoreBulkAction::make()
                         ->authorizeIndividualRecords(),
                     ForceDeleteBulkAction::make()
-                        ->authorizeIndividualRecords(),
+                        ->authorizeIndividualRecords()
+                        ->before(fn (BulkAction $action, EloquentCollection $records) => static::keepLastGlobalAdmin($action, $records)),
                 ]),
             ]);
+    }
+
+    /**
+     * Hook `before` hapus massal karyawan. Policy memeriksa akun satu per satu, jadi dua super admin terakhir yang
+     * dipilih bersama masing-masing lolos; seluruh aksi dibatalkan bila tidak ada super admin aktif yang tersisa.
+     *
+     * @param  EloquentCollection<int, User>  $records
+     */
+    protected static function keepLastGlobalAdmin(BulkAction $action, EloquentCollection $records): void
+    {
+        if (! DataAccessService::wouldLeaveNoGlobalAdmin($records)) {
+            return;
+        }
+
+        Notification::make()
+            ->title(DataAccessService::LAST_GLOBAL_ADMIN_MESSAGE)
+            ->danger()
+            ->send();
+
+        $action->cancel();
     }
 
     protected static function resolveActiveReminderSetting(
@@ -2144,7 +2189,14 @@ class UserResource extends Resource
      */
     protected static function baseEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery();
+        $actor = static::actor();
+        $checksImpersonation = static::canImpersonateUsers() && $actor instanceof User && $actor->canImpersonate();
+
+        // Mode 'spatie' membaca role spatie per baris; aksi "Masuk sebagai" (di kedua mode)
+        // membandingkan permission baris lewat User::canBeImpersonated() -> getAllPermissions().
+        return parent::getEloquentQuery()
+            ->when($checksImpersonation, fn (Builder $query) => $query->with(['roles.permissions', 'permissions']))
+            ->when(! $checksImpersonation && DataAccessService::usesSpatieRoles(), fn (Builder $query) => $query->with('roles'));
     }
 
     /**
@@ -2168,7 +2220,6 @@ class UserResource extends Resource
             return $query->whereRaw('1 = 0');
         }
 
-        return DataAccessService::scopeEmployees($query, $actor)
-            ->whereDoesntHave('role', fn (Builder $roleQuery): Builder => $roleQuery->where('name', User::ROLE_ADMIN));
+        return DataAccessService::scopeAdminAccounts(DataAccessService::scopeEmployees($query, $actor), exclude: true);
     }
 }

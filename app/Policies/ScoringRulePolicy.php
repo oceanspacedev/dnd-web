@@ -41,7 +41,7 @@ class ScoringRulePolicy
      */
     public function create(User $user): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Create:ScoringRule');
     }
 
     /**
@@ -49,7 +49,7 @@ class ScoringRulePolicy
      */
     public function update(User $user, ScoringRule $scoringRule): Response
     {
-        return $this->manageUnlocked($user, $scoringRule);
+        return $this->manageUnlocked($user, $scoringRule, 'Update:ScoringRule');
     }
 
     /**
@@ -57,7 +57,7 @@ class ScoringRulePolicy
      */
     public function updateDetails(User $user, ScoringRule $scoringRule): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Update:ScoringRule');
     }
 
     /**
@@ -65,7 +65,7 @@ class ScoringRulePolicy
      */
     public function delete(User $user, ScoringRule $scoringRule): Response
     {
-        return $this->manageUnlocked($user, $scoringRule);
+        return $this->manageUnlocked($user, $scoringRule, 'Delete:ScoringRule');
     }
 
     /**
@@ -73,7 +73,7 @@ class ScoringRulePolicy
      */
     public function deleteAny(User $user): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Delete:ScoringRule');
     }
 
     /**
@@ -81,7 +81,7 @@ class ScoringRulePolicy
      */
     public function restore(User $user, ScoringRule $scoringRule): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Delete:ScoringRule');
     }
 
     /**
@@ -89,7 +89,7 @@ class ScoringRulePolicy
      */
     public function restoreAny(User $user): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Delete:ScoringRule');
     }
 
     /**
@@ -97,7 +97,7 @@ class ScoringRulePolicy
      */
     public function forceDelete(User $user, ScoringRule $scoringRule): Response
     {
-        return $this->manageUnlocked($user, $scoringRule);
+        return $this->manageUnlocked($user, $scoringRule, 'Delete:ScoringRule');
     }
 
     /**
@@ -105,16 +105,28 @@ class ScoringRulePolicy
      */
     public function forceDeleteAny(User $user): bool
     {
-        return $this->canManage($user);
+        return $this->canWrite($user, 'Delete:ScoringRule');
     }
 
-    private function manageUnlocked(User $user, ScoringRule $scoringRule): Response
+    private function manageUnlocked(User $user, ScoringRule $scoringRule, string $permission): Response
     {
         if (! $this->canManage($user)) {
             return Response::deny('Hanya admin dengan akses seluruh area yang dapat mengelola aturan penilaian.');
         }
 
+        if (! $user->holdsMasterDataPermission($permission)) {
+            return Response::deny('Peran Anda tidak mengizinkan tindakan ini pada aturan penilaian.');
+        }
+
         return $scoringRule->isLocked() ? Response::deny(self::LOCKED_MESSAGE) : Response::allow();
+    }
+
+    /**
+     * Menulis master data: jangkauan data (canManage) dan permission Shield yang dicentang di halaman Peran.
+     */
+    private function canWrite(User $user, string $permission): bool
+    {
+        return $this->canManage($user) && $user->holdsMasterDataPermission($permission);
     }
 
     private function canManage(User $user): bool

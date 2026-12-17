@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Resolver aturan penilaian kinerja berversi (scoring_rules) dan master komponen kehadiran.
  *
- * - Semua versi aturan + komponen dibaca SEKALI per request (memo pada scoped binding, aman untuk Octane),
+ * - Semua versi aturan + komponen dibaca SEKALI per request (memo pada scoped binding),
  *   dan disimpan di cache aplikasi dengan kunci berversi (pola KpiCacheService, tanpa Cache::flush).
  *   Kunci juga memuat PAYLOAD_FORMAT; isi cache yang bentuknya tidak dikenal diabaikan dan dibaca ulang.
  *   Semua kunci diberi tanda database koneksi default (databaseTag()), karena beberapa store (mis. file)

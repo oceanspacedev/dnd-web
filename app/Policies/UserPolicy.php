@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Models\User;
 use App\Services\ApprovalScopeService;
 use App\Services\DataAccessService;
+use Illuminate\Auth\Access\Response;
 
 class UserPolicy
 {
@@ -44,7 +45,7 @@ class UserPolicy
         }
 
         // Akun ADMIN hanya dikelola admin dengan akses seluruh badan usaha.
-        if ($model->role?->name === User::ROLE_ADMIN) {
+        if (DataAccessService::isAdmin($model)) {
             return false;
         }
 
@@ -94,9 +95,9 @@ class UserPolicy
     /**
      * Determine whether the user can delete the model.
      */
-    public function delete(User $user, User $model): bool
+    public function delete(User $user, User $model): Response|bool
     {
-        return $this->canAccessRecord($user, $model);
+        return $this->canAccessRecord($user, $model) ? $this->keepsLastGlobalAdmin($model) : false;
     }
 
     /**
@@ -110,9 +111,19 @@ class UserPolicy
     /**
      * Determine whether the user can permanently delete the model.
      */
-    public function forceDelete(User $user, User $model): bool
+    public function forceDelete(User $user, User $model): Response|bool
     {
-        return $this->canAccessRecord($user, $model);
+        return $this->canAccessRecord($user, $model) ? $this->keepsLastGlobalAdmin($model) : false;
+    }
+
+    /**
+     * Super admin aktif terakhir tidak boleh dihapus/dinonaktifkan (form, aksi massal, dan API memakai policy ini).
+     */
+    private function keepsLastGlobalAdmin(User $model): Response
+    {
+        return DataAccessService::isLastGlobalAdmin($model)
+            ? Response::deny(DataAccessService::LAST_GLOBAL_ADMIN_MESSAGE)
+            : Response::allow();
     }
 
     /**
@@ -126,7 +137,7 @@ class UserPolicy
     /**
      * Mengubah data login (username, password, No. HP WhatsApp) sama dengan bisa masuk sebagai karyawan itu,
      * jadi selain super admin hanya boleh bila akses akun tersebut tidak melampaui cakupan actor:
-     * - user khusus kehadiran seluruh badan usaha (AttendancePolicy) hanya dikelola super admin;
+     * - pemegang permission kehadiran seluruh karyawan (AttendancePolicy::MANAGE_ALL_PERMISSION) hanya dikelola super admin;
      * - admin badan usaha tertentu tidak boleh mengubah login atasan yang timnya berisi karyawan di luar cakupannya.
      */
     public function changeCredentials(User $user, User $model): bool
@@ -139,7 +150,7 @@ class UserPolicy
             return true;
         }
 
-        if (AttendancePolicy::isGlobalAttendanceUsername($model->getOriginal('username'))) {
+        if ($model->holdsPermission(AttendancePolicy::MANAGE_ALL_PERMISSION)) {
             return false;
         }
 
@@ -147,7 +158,7 @@ class UserPolicy
     }
 
     /**
-     * Username user khusus kehadiran memberi akses seluruh badan usaha, jadi hanya super admin yang boleh memakainya.
+     * Username yang dicadangkan (AttendancePolicy::isGlobalAttendanceUsername) hanya boleh dipakai super admin.
      */
     public function useGlobalAttendanceUsername(User $user): bool
     {

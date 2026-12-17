@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use App\Filament\Auth\Pages\EmailLogin;
 use App\Mail\EmailLoginMail;
 use App\Models\EmailOtp;
-use App\Models\Role;
+use App\Models\JobLevel;
 use App\Models\User;
 use App\Services\EmailOtpService;
 use Illuminate\Database\Eloquent\Model;
@@ -395,7 +395,7 @@ class EmailOtpLoginTest extends TestCase
 
     private function createUser(array $overrides = []): User
     {
-        $role = Role::query()->firstOrCreate(['name' => 'STAFF']);
+        $role = JobLevel::query()->firstOrCreate(['name' => 'STAFF']);
 
         return User::query()->create(array_merge([
             'nama_lengkap' => 'DnD User',
@@ -416,7 +416,7 @@ class EmailOtpLoginTest extends TestCase
 
     private function createSchema(): void
     {
-        Schema::create('roles', function (Blueprint $table): void {
+        Schema::create('job_levels', function (Blueprint $table): void {
             $table->id();
             $table->string('name');
             $table->timestamps();

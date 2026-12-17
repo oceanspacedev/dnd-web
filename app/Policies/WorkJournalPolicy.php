@@ -94,17 +94,14 @@ class WorkJournalPolicy
         }
 
         if ($owner instanceof User) {
-            return DataAccessService::canSeeUser($actor, $owner) && ! $owner->isAdmin();
+            return DataAccessService::canSeeUser($actor, $owner) && ! DataAccessService::isAdmin($owner);
         }
 
         if (! DataAccessService::canSeeUser($actor, $ownerId)) {
             return false;
         }
 
-        return ! User::withTrashed()
-            ->whereKey($ownerId)
-            ->whereHas('role', fn (Builder $role) => $role->where('name', User::ROLE_ADMIN))
-            ->exists();
+        return ! DataAccessService::scopeAdminAccounts(User::withTrashed()->whereKey($ownerId))->exists();
     }
 
     /**

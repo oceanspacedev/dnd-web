@@ -147,7 +147,10 @@ class KpiResource extends Resource
                                                     ->label('Lower is Better (Negative KPI)')
                                                     ->default(false),
                                             ])
+                                            ->createOptionAction(fn (Action $action): Action => $action->visible(fn (): bool => static::canCreateKpiDescriptions()))
                                             ->createOptionUsing(function (array $data) {
+                                                abort_unless(static::canCreateKpiDescriptions(), 403);
+
                                                 $description = KpiDescription::create([
                                                     'description' => $data['description'],
                                                     'kpi_category_id' => 3, // Kategori tab ditetapkan di server, bukan dari field Hidden klien
@@ -247,7 +250,10 @@ class KpiResource extends Resource
                                                     ->label('Lower is Better (Negative KPI)')
                                                     ->default(false),
                                             ])
+                                            ->createOptionAction(fn (Action $action): Action => $action->visible(fn (): bool => static::canCreateKpiDescriptions()))
                                             ->createOptionUsing(function (array $data) {
+                                                abort_unless(static::canCreateKpiDescriptions(), 403);
+
                                                 $description = KpiDescription::create([
                                                     'description' => $data['description'],
                                                     'kpi_category_id' => 1, // Kategori tab ditetapkan di server, bukan dari field Hidden klien
@@ -347,7 +353,10 @@ class KpiResource extends Resource
                                                     ->label('Lower is Better (Negative KPI)')
                                                     ->default(false),
                                             ])
+                                            ->createOptionAction(fn (Action $action): Action => $action->visible(fn (): bool => static::canCreateKpiDescriptions()))
                                             ->createOptionUsing(function (array $data) {
+                                                abort_unless(static::canCreateKpiDescriptions(), 403);
+
                                                 $description = KpiDescription::create([
                                                     'description' => $data['description'],
                                                     'kpi_category_id' => 2, // Kategori tab ditetapkan di server, bukan dari field Hidden klien
@@ -487,7 +496,10 @@ class KpiResource extends Resource
                                             ->label('Lower is Better (Negative KPI)')
                                             ->default(false),
                                     ])
+                                    ->createOptionAction(fn (Action $action): Action => $action->visible(fn (): bool => static::canCreateKpiDescriptions()))
                                     ->createOptionUsing(function (array $data) use ($schema) {
+                                        abort_unless(static::canCreateKpiDescriptions(), 403);
+
                                         $description = KpiDescription::create([
                                             'description' => $data['description'],
                                             // Kategori diambil dari KPI yang diedit di server; field Hidden klien hanya cadangan.
@@ -684,7 +696,7 @@ class KpiResource extends Resource
                     ->visible(fn (Kpi $record): bool => static::canSendReminder($record))
                     ->modalHeading(fn (Kpi $record) => 'Kirim Pengingat Pengisian KPI ke '.($record->user?->nama_lengkap ?? 'Karyawan'))
                     ->modalSubmitActionLabel('Kirim Pengingat')
-                    ->form([
+                    ->schema([
                         Select::make('setting_id')
                             ->label('Aturan Pengingat')
                             ->options(fn (): array => KpiReminderSetting::query()
@@ -860,6 +872,14 @@ class KpiResource extends Resource
         }
 
         return KpiDescription::find($value)?->description;
+    }
+
+    /**
+     * Deskripsi KPI adalah master data: menambahkannya dari form KPI mengikuti KpiDescriptionPolicy (Create:KpiDescription).
+     */
+    protected static function canCreateKpiDescriptions(): bool
+    {
+        return (bool) auth()->user()?->can('create', KpiDescription::class);
     }
 
     /**
@@ -1082,7 +1102,7 @@ class KpiResource extends Resource
         // user.role (dan trashedUser.role untuk pemilik yang sudah dihapus) dimuat agar cek cakupan & akun
         // ADMIN pada aksi per baris tidak menambah query.
         if (DataAccessService::isAreaScopedAdmin($user)) {
-            return DataAccessService::scopeOwnedRecords($query->with(['user.role', 'trashedUser.role']), $user, 'kpis.user_id');
+            return DataAccessService::scopeOwnedRecords($query->with(DataAccessService::adminRelations('user', 'trashedUser')), $user, 'kpis.user_id');
         }
 
         $managedUserIds = ApprovalScopeService::getManagedUserIdsOneLevelDown((int) Auth::id());

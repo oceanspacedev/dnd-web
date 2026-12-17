@@ -5,8 +5,8 @@ namespace Tests\Feature;
 use App\Models\ApprovalRule;
 use App\Models\Area;
 use App\Models\Divisi;
+use App\Models\JobLevel;
 use App\Models\Position;
-use App\Models\Role;
 use App\Models\User;
 use App\Services\UserJsonImportService;
 use Illuminate\Database\Eloquent\Model;
@@ -22,7 +22,7 @@ class UserJsonImportServiceTest extends TestCase
 
     private Divisi $defaultDivisi;
 
-    private Role $defaultRole;
+    private JobLevel $defaultRole;
 
     private Position $defaultPosition;
 
@@ -52,7 +52,7 @@ class UserJsonImportServiceTest extends TestCase
             'area_id' => $this->defaultArea->id,
             'name' => 'GENERAL',
         ]);
-        $this->defaultRole = Role::create(['name' => 'STAFF']);
+        $this->defaultRole = JobLevel::create(['name' => 'STAFF']);
         $this->defaultPosition = Position::create(['name' => 'GENERAL STAFF']);
     }
 
@@ -382,8 +382,8 @@ class UserJsonImportServiceTest extends TestCase
         $targetDivisi = Divisi::create(['area_id' => $targetArea->id, 'name' => 'OPERATIONS']);
         $otherDivisi = Divisi::create(['area_id' => $targetArea->id, 'name' => 'FINANCE']);
         $otherAreaDivisi = Divisi::create(['area_id' => $otherArea->id, 'name' => 'OPERATIONS']);
-        $coordinatorRole = Role::create(['name' => 'COORDINATOR']);
-        $adminRole = Role::create(['name' => 'ADMIN']);
+        $coordinatorRole = JobLevel::create(['name' => 'COORDINATOR']);
+        $adminRole = JobLevel::create(['name' => 'ADMIN']);
         $targetPosition = Position::create(['name' => 'FIELD ANALYST']);
         $otherPosition = Position::create(['name' => 'OFFICE ANALYST']);
         $approval = $this->createUser([
@@ -536,8 +536,8 @@ class UserJsonImportServiceTest extends TestCase
     {
         $area = Area::create(['name' => 'SURABAYA']);
         $divisi = Divisi::create(['area_id' => $area->id, 'name' => 'SALES']);
-        $role = Role::create(['name' => 'SALES STAFF']);
-        $otherRole = Role::create(['name' => 'SALES COORDINATOR']);
+        $role = JobLevel::create(['name' => 'SALES STAFF']);
+        $otherRole = JobLevel::create(['name' => 'SALES COORDINATOR']);
         $approvalOne = $this->createUser([
             'employee_id' => 'APPROVAL-ONE',
             'nama_lengkap' => 'Approval One',
@@ -1129,7 +1129,7 @@ class UserJsonImportServiceTest extends TestCase
         return [
             'areas' => Area::query()->count(),
             'divisis' => Divisi::query()->count(),
-            'roles' => Role::query()->count(),
+            'roles' => JobLevel::query()->count(),
             'positions' => Position::withTrashed()->count(),
         ];
     }
@@ -1150,7 +1150,7 @@ class UserJsonImportServiceTest extends TestCase
             $table->timestamps();
         });
 
-        Schema::create('roles', function (Blueprint $table) {
+        Schema::create('job_levels', function (Blueprint $table) {
             $table->id();
             $table->string('name');
             $table->timestamps();

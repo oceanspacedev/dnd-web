@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\StoreUserRequest;
 use App\Http\Requests\Api\V1\UpdateUserRequest;
 use App\Http\Resources\Api\V1\UserResource;
-use App\Models\Role;
+use App\Models\JobLevel;
 use App\Models\User;
 use App\Services\ApprovalScopeService;
 use App\Services\DataAccessService;
@@ -55,7 +55,8 @@ class UserController extends Controller
             ], 422);
         }
 
-        $query = User::with(['role', 'area', 'divisi', 'position', 'approval']);
+        // adminRelations: UserResource mengecek akun ADMIN per baris (role spatie di mode 'spatie').
+        $query = User::with([...DataAccessService::adminRelations(), 'area', 'divisi', 'position', 'approval']);
         $actor = $request->user();
         $scope = $request->query('scope');
 
@@ -389,7 +390,8 @@ class UserController extends Controller
         }
 
         return $query->where(function (Builder $visible) use ($actorId, $includeSelf): void {
-            $visible->whereHas('role', fn (Builder $roleQuery) => $roleQuery->where('name', '!=', User::ROLE_ADMIN));
+            // Bukan akun ADMIN, dan Jabatannya masih ada (sama dengan whereHas role != ADMIN sebelumnya).
+            DataAccessService::scopeAdminAccounts($visible, exclude: true)->whereHas('role');
 
             if ($includeSelf) {
                 $visible->orWhere('users.id', $actorId);
@@ -506,7 +508,7 @@ class UserController extends Controller
         }
 
         abort_if(
-            Role::query()->whereKey($validated['role_id'])->value('name') === User::ROLE_ADMIN,
+            JobLevel::query()->whereKey($validated['role_id'])->value('name') === User::ROLE_ADMIN,
             403,
             'Hanya admin dengan akses seluruh area yang dapat memberikan role ADMIN.',
         );

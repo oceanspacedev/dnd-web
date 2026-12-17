@@ -4,6 +4,7 @@ namespace Tests\Feature\DataAccess;
 
 use App\Models\Area;
 use App\Models\User;
+use App\Policies\AttendancePolicy;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -610,6 +611,7 @@ class UsersApiScopeTest extends TestCase
     {
         // darkini: user khusus kehadiran seluruh badan usaha; uls_lead membawahi karyawan GMD (di luar cakupan ojan).
         $darkini = $this->fixtureUser('darkini', 'COORDINATOR', $this->uls, $this->ulsLead, ['no_hp' => '081300000001']);
+        $this->fixtureDirectPermission($darkini, AttendancePolicy::MANAGE_ALL_PERMISSION);
         $this->actingAsApi($this->scopedAdmin);
 
         foreach ([$darkini, $this->ulsLead] as $locked) {
@@ -634,7 +636,7 @@ class UsersApiScopeTest extends TestCase
         $this->putJson('/api/v1/users/'.$this->ulsStaff->id, ['password' => 'complete123', 'no_hp' => '081322223333'])->assertOk();
         $this->assertTrue(Hash::check('complete123', (string) $this->ulsStaff->fresh()->password));
 
-        // Username user khusus kehadiran hanya boleh dipakai super admin.
+        // Username yang dicadangkan hanya boleh dipakai super admin.
         $darkini->forceDelete();
         $this->postJson('/api/v1/users', $this->newEmployeePayload('darkini', $this->uls))
             ->assertStatus(422)
@@ -648,6 +650,10 @@ class UsersApiScopeTest extends TestCase
         $this->putJson('/api/v1/users/'.$this->ulsLead->id, ['password' => 'reset12345'])->assertOk();
         $this->assertTrue(Hash::check('reset12345', (string) $this->ulsLead->fresh()->password));
         $this->postJson('/api/v1/users', $this->newEmployeePayload('darkini', $this->uls))->assertCreated();
+
+        // Username itu hanya dicadangkan: aksesnya melekat pada permission, jadi akun barunya tidak membawa akses.
+        $created = User::query()->where('username', 'darkini')->firstOrFail();
+        $this->assertFalse(AttendancePolicy::canManageAllAttendance($created));
     }
 
     private function actingAsApi(User $user): void

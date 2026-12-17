@@ -13,8 +13,10 @@ use App\Filament\Resources\Users\Pages\EditUser;
 use App\Filament\Resources\Users\Pages\ListUsers;
 use App\Filament\Resources\Users\UserResource;
 use App\Models\Area;
+use App\Models\Attendance;
 use App\Models\Divisi;
 use App\Models\User;
+use App\Policies\AttendancePolicy;
 use App\Services\DataAccessService;
 use Filament\Forms\Components\Select;
 use Filament\Schemas\Schema;
@@ -916,6 +918,7 @@ class UsersFilamentScopeTest extends TestCase
     {
         // darkini: user khusus kehadiran seluruh badan usaha (AttendancePolicy), COORDINATOR di ULS di bawah manager ULS.
         $darkini = $this->fixtureUser('darkini', 'COORDINATOR', $this->uls, $this->ulsManager, ['no_hp' => '081300000001']);
+        $this->fixtureDirectPermission($darkini, AttendancePolicy::MANAGE_ALL_PERMISSION);
         // Chief ULS (dalam cakupan ojan) memimpin staff GMD (di luar cakupan ojan).
         $ulsChief = $this->fixtureUser('uls_chief', 'CHIEF', $this->uls, $this->gmdManager);
         $gmdSub = $this->fixtureUser('gmd_sub', 'STAFF', $this->gmd, $ulsChief);
@@ -994,7 +997,7 @@ class UsersFilamentScopeTest extends TestCase
         $this->assertSame('081344445555', $darkini->no_hp);
     }
 
-    public function test_global_attendance_username_is_reserved_for_super_admin(): void
+    public function test_global_attendance_username_is_reserved_for_super_admin_and_carries_no_access(): void
     {
         $payload = [
             'nama_lengkap' => 'Calon Petugas Kehadiran',
@@ -1005,7 +1008,7 @@ class UsersFilamentScopeTest extends TestCase
             'approval_id' => $this->ulsManager->id,
         ];
 
-        // Username memberi akses kehadiran seluruh badan usaha: admin badan usaha dan atasan tidak boleh memakainya.
+        // Username yang dicadangkan: admin badan usaha dan atasan tidak boleh memakainya.
         $this->actAs($this->scopedAdmin);
         Livewire::test(CreateUser::class)
             ->fillForm([...$payload, 'username' => 'darkini'])
@@ -1030,6 +1033,13 @@ class UsersFilamentScopeTest extends TestCase
             ->call('create')
             ->assertHasNoFormErrors();
         $this->assertDatabaseHas('users', ['username' => 'darkini']);
+
+        // Username itu hanya dicadangkan: akses kehadiran seluruh badan usaha melekat pada permission
+        // ManageAll:Attendance, jadi akun barunya tidak mendapat akses apa pun.
+        $created = User::query()->where('username', 'darkini')->firstOrFail();
+        $this->assertFalse(AttendancePolicy::canManageAllAttendance($created));
+        $this->assertFalse($created->can('viewAny', Attendance::class));
+        $this->assertTrue($this->scopedAdmin->can('changeCredentials', $created));
     }
 
     private function actAs(User $user): void

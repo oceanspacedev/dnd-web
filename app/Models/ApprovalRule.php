@@ -66,10 +66,10 @@ class ApprovalRule extends Model
         return $this->belongsTo(Position::class);
     }
 
-    /** @return BelongsTo<Role, $this> */
+    /** @return BelongsTo<JobLevel, $this> */
     public function role(): BelongsTo
     {
-        return $this->belongsTo(Role::class);
+        return $this->belongsTo(JobLevel::class, 'role_id');
     }
 
     /** @return BelongsTo<User, $this> */

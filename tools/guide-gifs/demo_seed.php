@@ -11,13 +11,13 @@ use App\Models\Area;
 use App\Models\Attendance;
 use App\Models\Divisi;
 use App\Models\EmployeeReview;
+use App\Models\JobLevel;
 use App\Models\Kpi;
 use App\Models\KpiCategory;
 use App\Models\KpiDescription;
 use App\Models\KpiDetail;
 use App\Models\KpiType;
 use App\Models\Position;
-use App\Models\Role;
 use App\Models\User;
 use App\Services\KpiScoringService;
 use Carbon\CarbonImmutable;
@@ -76,7 +76,7 @@ $password = 'uji-lokal-2026';
 
 $roles = [];
 foreach (['ADMIN' => 100, 'STAFF' => 10, 'TEAM LEADER' => 20, 'COORDINATOR' => 30, 'MANAGER' => 40, 'CHIEF' => 50, 'BOD' => 60] as $name => $level) {
-    $roles[$name] = Role::query()->create(['name' => $name, 'level' => $level]);
+    $roles[$name] = JobLevel::query()->create(['name' => $name, 'level' => $level]);
 }
 
 $areas = [];

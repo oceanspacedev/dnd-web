@@ -9,7 +9,6 @@ use App\Models\Area;
 use App\Models\User;
 use App\Services\DataAccessService;
 use Filament\Pages\Page;
-use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Panduan akses data per badan usaha (menu Karyawan) dan Tim Saya (approval line).
@@ -147,8 +146,7 @@ class DataAccessGuide extends Page
             return null;
         }
 
-        $admins = User::query()
-            ->whereHas('role', fn (Builder $role): Builder => $role->where('name', User::ROLE_ADMIN))
+        $admins = DataAccessService::scopeAdminAccounts(User::query())
             ->with(['dataAccessAreas' => fn ($areas) => $areas->orderBy('areas.name')])
             ->orderBy('nama_lengkap')
             ->get(['id', 'nama_lengkap', 'data_access']);

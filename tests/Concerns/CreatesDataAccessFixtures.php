@@ -4,12 +4,13 @@ namespace Tests\Concerns;
 
 use App\Models\Area;
 use App\Models\Divisi;
-use App\Models\Role;
+use App\Models\JobLevel;
 use App\Models\User;
 use App\Services\ApprovalResolverService;
 use App\Services\ApprovalScopeService;
 use App\Services\DataAccessService;
 use App\Services\ScoringRuleService;
+use Spatie\Permission\Models\Permission;
 
 /**
  * Fixture bersama untuk tes akses data per badan usaha (areas).
@@ -18,7 +19,7 @@ use App\Services\ScoringRuleService;
  */
 trait CreatesDataAccessFixtures
 {
-    /** @var array<string, Role> */
+    /** @var array<string, JobLevel> */
     protected array $fixtureRoles = [];
 
     /** @var array<string, Divisi> */
@@ -32,7 +33,7 @@ trait CreatesDataAccessFixtures
         ScoringRuleService::clearMemo();
     }
 
-    protected function fixtureRole(string $name): Role
+    protected function fixtureRole(string $name): JobLevel
     {
         $levels = [
             'ADMIN' => 100,
@@ -44,7 +45,7 @@ trait CreatesDataAccessFixtures
             'STAFF' => 10,
         ];
 
-        return $this->fixtureRoles[$name] ??= Role::query()->firstOrCreate(
+        return $this->fixtureRoles[$name] ??= JobLevel::query()->firstOrCreate(
             ['name' => $name],
             ['level' => $levels[$name] ?? 10],
         );
@@ -83,6 +84,17 @@ trait CreatesDataAccessFixtures
             'mn' => false,
             'mr' => false,
         ], $attributes))->refresh();
+    }
+
+    /**
+     * Memberi permission Shield langsung ke akun, seperti migrasi fase 5.4 untuk akun akses khusus.
+     */
+    protected function fixtureDirectPermission(User $user, string $permission): User
+    {
+        $user->givePermissionTo(Permission::findOrCreate($permission, 'web'));
+        $this->resetAccessMemos();
+
+        return $user;
     }
 
     protected function fixtureGlobalAdmin(string $username, Area $area): User

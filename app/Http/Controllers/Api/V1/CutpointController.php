@@ -8,6 +8,7 @@ use App\Http\Requests\Api\V1\UpdateCutpointRequest;
 use App\Http\Resources\Api\V1\CutpointResource;
 use App\Models\Cutpoint;
 use App\Models\User;
+use App\Policies\CutpointPolicy;
 use App\Services\ApprovalScopeService;
 use App\Services\DataAccessService;
 use Illuminate\Http\JsonResponse;
@@ -33,7 +34,7 @@ class CutpointController extends Controller
         if (DataAccessService::isAreaScopedAdmin($actor)) {
             DataAccessService::scopeOwnedRecords($query, $actor, $query->qualifyColumn('user_id'));
         } elseif (! DataAccessService::hasGlobalAccess($actor)) {
-            if ($actor?->id === 3) {
+            if ($actor instanceof User && CutpointPolicy::canManageTeamCutpoints($actor)) {
                 $query->whereIn(
                     'user_id',
                     ApprovalScopeService::getManagedUserIdsOneLevelDown((int) $actor->id),

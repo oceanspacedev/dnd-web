@@ -2,97 +2,90 @@
 
 namespace App\Policies;
 
-use App\Models\Role;
 use App\Models\User;
+use App\Services\AccessRoleService;
 use App\Services\DataAccessService;
+use Spatie\Permission\Models\Role;
 
 /**
- * Role adalah master data lintas badan usaha: hanya super admin
- * (ADMIN dengan akses seluruh badan usaha) yang boleh melihat dan mengelolanya.
- * Nama role menentukan status ADMIN, jadi mengelola role sama dengan memberi hak admin.
+ * Role spatie (halaman Peran, /admin/shield/roles) hanya untuk super admin: ADMIN dengan akses seluruh
+ * badan usaha, yaitu pemegang role `super_admin` hasil proyeksi. Tanpa policy ini Filament mengizinkan
+ * setiap karyawan mengelola role.
+ *
+ * Jabatan (master lama bernama "role") diatur JobLevelPolicy, bukan di sini.
  */
 class RolePolicy
 {
-    /**
-     * Determine whether the user can view any models.
-     */
     public function viewAny(User $user): bool
     {
         return $this->canManage($user);
     }
 
-    /**
-     * Determine whether the user can view the model.
-     */
     public function view(User $user, Role $role): bool
     {
         return $this->canManage($user);
     }
 
-    /**
-     * Determine whether the user can create models.
-     */
     public function create(User $user): bool
     {
         return $this->canManage($user);
     }
 
-    /**
-     * Determine whether the user can update the model.
-     */
     public function update(User $user, Role $role): bool
     {
         return $this->canManage($user);
     }
 
     /**
-     * Determine whether the user can delete the model.
+     * Dua role proyeksi tidak boleh dihapus: pivot-nya ikut terhapus dan paritas dengan aturan lama hilang.
      */
     public function delete(User $user, Role $role): bool
     {
-        return $this->canManage($user);
+        return $this->canManage($user) && ! AccessRoleService::isManagedRole((string) $role->name);
     }
 
     /**
-     * Determine whether the user can bulk delete models.
+     * Hapus massal dimatikan karena tidak memeriksa role satu per satu.
      */
     public function deleteAny(User $user): bool
     {
-        return $this->canManage($user);
+        return false;
     }
 
-    /**
-     * Determine whether the user can restore the model.
-     */
     public function restore(User $user, Role $role): bool
     {
         return $this->canManage($user);
     }
 
-    /**
-     * Determine whether the user can bulk restore models.
-     */
     public function restoreAny(User $user): bool
     {
         return $this->canManage($user);
     }
 
-    /**
-     * Determine whether the user can permanently delete the model.
-     */
     public function forceDelete(User $user, Role $role): bool
     {
-        return $this->canManage($user);
+        return $this->delete($user, $role);
     }
 
-    /**
-     * Determine whether the user can bulk permanently delete models.
-     */
     public function forceDeleteAny(User $user): bool
+    {
+        return false;
+    }
+
+    public function replicate(User $user, Role $role): bool
     {
         return $this->canManage($user);
     }
 
+    public function reorder(User $user): bool
+    {
+        return $this->canManage($user);
+    }
+
+    /**
+     * Sumbernya DataAccessService, sama seperti policy lain, jadi mengikuti config('access.driver'). Role
+     * `super_admin` adalah proyeksi dari aturan lama (lihat AccessRoleService): kedua mode menunjuk orang yang sama.
+     */
     private function canManage(User $user): bool
     {
         return DataAccessService::hasGlobalAccess($user);

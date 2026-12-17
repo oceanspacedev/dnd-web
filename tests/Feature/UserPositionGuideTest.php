@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use App\Filament\Pages\UserPositionGuide;
 use App\Filament\Resources\TeamMembers\Pages\ListTeamMembers;
 use App\Filament\Resources\Users\Pages\ListUsers;
-use App\Models\Role;
+use App\Models\JobLevel;
 use App\Models\User;
 use Filament\Actions\Action;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -58,7 +58,7 @@ class UserPositionGuideTest extends TestCase
 
     public function test_user_position_guide_page_renders_successfully(): void
     {
-        $adminRole = Role::query()->create(['name' => 'ADMIN']);
+        $adminRole = JobLevel::query()->create(['name' => 'ADMIN']);
         $admin = User::query()->create([
             'nama_lengkap' => 'Admin Test',
             'username' => 'adm_'.uniqid(),
@@ -86,7 +86,7 @@ class UserPositionGuideTest extends TestCase
 
     public function test_user_position_guide_renders_every_animated_gif(): void
     {
-        $adminRole = Role::query()->create(['name' => 'ADMIN']);
+        $adminRole = JobLevel::query()->create(['name' => 'ADMIN']);
         $admin = User::query()->create([
             'nama_lengkap' => 'Admin Test',
             'username' => 'adm_'.uniqid(),

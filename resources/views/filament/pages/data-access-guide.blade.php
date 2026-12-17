@@ -215,6 +215,21 @@
                     </div>
                 @endif
             </x-filament::section>
+
+            <x-filament::section>
+                <x-slot name="heading">Jabatan dan Peran (Khusus Super Admin)</x-slot>
+
+                <ul class="list-disc space-y-1 pl-5 text-sm text-gray-700 dark:text-gray-300">
+                    <li><strong>Jabatan</strong> (menu <strong>Settings &gt; Jabatan</strong>) dan <strong>Akses Data</strong> pada form karyawan tetap menjadi satu-satunya cara memberi atau mencabut hak admin, seperti SOP di atas.</li>
+                    <li><strong>Peran</strong> (menu <strong>Settings &gt; Peran</strong>) mengatur tiga hal saja: lima izin tambahan (<strong>Lihat Horizon (termasuk retry job)</strong>, <strong>Lihat Log Viewer</strong>, <strong>Unduh file log</strong>, <strong>Hapus file log</strong>, <strong>Masuk sebagai akun lain</strong>), izin <strong>Buat</strong> / <strong>Ubah</strong> / <strong>Hapus</strong> untuk master data, dan dua akses khusus. Menu dan data lain tidak diatur dari halaman Peran.</li>
+                    <li>Peran <strong>super_admin</strong> dan <strong>Admin Badan Usaha</strong> terpasang otomatis mengikuti Jabatan ADMIN dan Akses Data. Keduanya tidak bisa diganti nama, dihapus, atau dipasang dengan tangan.</li>
+                    <li>Kelima izin tambahan dan izin master data hanya berlaku bagi super admin. Mencentangnya untuk Admin Badan Usaha atau peran lain tidak memberi akses apa pun; mencabut centangnya dari super_admin benar-benar mencabut akses itu dari semua super admin.</li>
+                    <li>Izin master data (Area, Divisi, Posisi, Jabatan, Aturan Approval, Komponen Kehadiran, Aturan Penilaian, Kategori dan Deskripsi KPI) hanya mengatur <strong>Buat</strong>, <strong>Ubah</strong>, dan <strong>Hapus</strong>; melihat tidak diatur. Secara bawaan semuanya tercentang, jadi tidak ada yang berubah sampai sebuah centang dicabut. Versi aturan yang terkunci dan komponen yang sudah dipakai tetap tidak bisa diubah atau dihapus.</li>
+                    <li>Dua akses khusus berlaku bagi pemegangnya tanpa harus menjadi admin: <strong>Kelola kehadiran seluruh karyawan</strong> (data kehadiran semua area) dan <strong>Kelola potongan poin tim</strong> (cutpoint bawahan approval). Keduanya menggantikan akses yang dulu melekat pada akun tertentu; akun yang sama tetap memegangnya. Data login pemegang akses kehadiran hanya bisa diubah super admin.</li>
+                    <li>Horizon dan Log Viewer hanya untuk akun dengan jangkauan data penuh yang memegang izin <strong>Lihat Horizon</strong> / <strong>Lihat Log Viewer</strong>; unduh dan hapus log butuh izin <strong>Unduh file log</strong> / <strong>Hapus file log</strong>. Tautannya ada di bagian bawah sidebar.</li>
+                    <li><strong>Masuk sebagai</strong> (menu Karyawan, tidak ada di Tim Saya) hanya untuk super admin yang memegang izin <strong>Masuk sebagai akun lain</strong>. Akun ADMIN (super admin maupun admin area) dan akun arsip tidak bisa dimasuki. Awal dan akhir setiap sesi tercatat di log aplikasi, dan tindakan selama sesi tercatat atas nama akun yang dimasuki.</li>
+                </ul>
+            </x-filament::section>
         @else
             <x-filament::section>
                 <x-slot name="heading">Pengaturan Akses Data</x-slot>
@@ -256,7 +271,7 @@
                         Yang tidak bisa dilakukan
                     </h3>
                     <ul class="mt-3 list-disc space-y-2 pl-5 text-sm text-gray-700 dark:text-gray-300">
-                        <li>Membuka menu <strong>Settings</strong> dan <strong>KPI Settings</strong> (Area, Divisi, Role, Aturan Approval, Aturan Penilaian, Komponen Kehadiran, Pengaturan Pengingat KPI, dan master lainnya).</li>
+                        <li>Membuka menu <strong>Settings</strong> dan <strong>KPI Settings</strong> (Area, Divisi, Jabatan, Aturan Approval, Aturan Penilaian, Komponen Kehadiran, Pengaturan Pengingat KPI, dan master lainnya).</li>
                         <li>Memberi Jabatan <strong>ADMIN</strong>, mengubah Akses Data, atau mengelola akun ADMIN. Akun ADMIN tidak tampil di menu Karyawan dan Tim Saya miliknya.</li>
                         <li>Mengubah data milik akun ADMIN lain (KPI, Kehadiran, Penilaian, Cutpoint, Jurnal Harian). Kehadiran, Penilaian, dan Cutpoint miliknya sendiri juga dicatat oleh super admin, sedangkan KPI dan Jurnal Harian miliknya sendiri tetap bisa ia ubah.</li>
                         <li>Memindahkan karyawan ke area di luar cakupannya dari menu <strong>Karyawan</strong>: pilihan field <strong>Area</strong> dibatasi ke area yang diberikan. Pengecualian: di menu <strong>Tim Saya</strong>, anggota tim boleh ditempatkan di area mana pun selama Approval Line-nya tetap admin tersebut atau bawahan langsungnya.</li>

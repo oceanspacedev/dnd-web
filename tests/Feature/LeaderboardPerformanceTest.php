@@ -6,7 +6,7 @@ use App\Filament\Widgets\LeaderboardKPI;
 use App\Models\Area;
 use App\Models\Cutpoint;
 use App\Models\Divisi;
-use App\Models\Role;
+use App\Models\JobLevel;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +21,7 @@ class LeaderboardPerformanceTest extends TestCase
     {
         $area = Area::create(['name' => 'Performance Area']);
         $division = Divisi::create(['name' => 'Performance Division', 'area_id' => $area->id]);
-        $role = Role::create(['name' => 'PERFORMANCE TEST']);
+        $role = JobLevel::create(['name' => 'PERFORMANCE TEST']);
 
         $users = collect(range(1, 5))->map(fn (int $index) => User::create([
             'nama_lengkap' => "Performance User {$index}",

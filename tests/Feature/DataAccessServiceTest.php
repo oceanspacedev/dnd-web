@@ -5,8 +5,10 @@ namespace Tests\Feature;
 use App\Models\Attendance;
 use App\Models\User;
 use App\Services\DataAccessService;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Tests\Concerns\CreatesDataAccessFixtures;
 use Tests\TestCase;
 
@@ -111,6 +113,50 @@ class DataAccessServiceTest extends TestCase
         $this->assertTrue(DataAccessService::canSeeUser($manager, $staff));
         $this->assertFalse(DataAccessService::isEmployeeInScope($manager, $staff));
         $this->assertEqualsCanonicalizing([$staff->id, $manager->id], DataAccessService::visibleUserIds($manager));
+    }
+
+    public function test_last_global_admin_guard_ignores_job_levels_that_only_look_like_admin(): void
+    {
+        config(['access.driver' => DataAccessService::DRIVER_LEGACY]);
+        // Meniru collation `_ci` production: database menyamakan 'admin' dengan 'ADMIN'.
+        Schema::table('job_levels', function (Blueprint $table): void {
+            $table->string('name')->collation('NOCASE')->change();
+        });
+
+        $coo = $this->fixtureArea('COO');
+        $super = $this->fixtureGlobalAdmin('super', $coo);
+        $staff = $this->fixtureUser('staff', 'STAFF', $coo);
+        // Jabatan 'admin' dan pemegangnya ditulis langsung: firstOrCreate di fixture ikut tertipu collation.
+        $lookalike = $this->fixtureUser('lookalike', 'STAFF', $coo, null, ['data_access' => User::DATA_ACCESS_ALL]);
+        $lookalikeLevelId = DB::table('job_levels')->insertGetId([
+            'name' => 'admin', 'level' => 100, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('users')->where('id', $lookalike->id)->update(['role_id' => $lookalikeLevelId]);
+        $lookalike = User::query()->findOrFail($lookalike->id);
+        $this->resetAccessMemos();
+
+        // Database memang menyamakan dua nama itu; aturan akses tidak.
+        $this->assertSame(2, DB::table('job_levels')->where('name', User::ROLE_ADMIN)->count());
+        $this->assertFalse($lookalike->hasAdminJobLevel());
+        $this->assertFalse(DataAccessService::isAdmin($lookalike));
+
+        $this->assertSame(
+            [$super->id],
+            DataAccessService::scopeAdminAccounts(User::query())->orderBy('id')->pluck('id')->all(),
+        );
+        $this->assertSame(
+            [$staff->id, $lookalike->id],
+            DataAccessService::scopeAdminAccounts(User::query(), exclude: true)->orderBy('id')->pluck('id')->all(),
+        );
+        $this->assertSame([$super->id], DataAccessService::scopeGlobalAdmins(User::query())->pluck('id')->all());
+
+        $this->assertFalse(DataAccessService::anotherGlobalAdminExists($super));
+        $this->assertTrue(DataAccessService::isLastGlobalAdmin($super));
+        $this->assertTrue(DataAccessService::isLastGlobalAdminJobLevel($this->fixtureRole('ADMIN')));
+
+        // Akun yang Jabatannya sudah tidak ada tetap dihitung bukan admin.
+        DB::table('users')->where('id', $staff->id)->update(['role_id' => 999999]);
+        $this->assertContains($staff->id, DataAccessService::scopeAdminAccounts(User::query(), exclude: true)->pluck('id')->all());
     }
 
     public function test_area_memo_is_reset_per_container_scope(): void

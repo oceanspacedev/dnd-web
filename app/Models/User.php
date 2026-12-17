@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use App\Services\DataAccessService;
+use App\Support\MasterDataPermissions;
 use App\Support\WhatsAppNumber;
 use Database\Factories\UserFactory;
+use Filament\Facades\Filament;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Models\Contracts\HasName;
 use Filament\Panel;
@@ -17,11 +19,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
 use Laravel\Sanctum\HasApiTokens;
+use Spatie\Permission\Exceptions\PermissionDoesNotExist;
+use Spatie\Permission\Traits\HasRoles;
+use Throwable;
 
 class User extends Authenticatable implements FilamentUser, HasName
 {
@@ -30,6 +36,9 @@ class User extends Authenticatable implements FilamentUser, HasName
     /** @use HasFactory<UserFactory> */
     use HasFactory;
 
+    // Role spatie: `roles()` (jamak). `role()` (tunggal) tetap Jabatan. Tanpa HasPanelShield: semua karyawan
+    // boleh masuk panel. Role-nya proyeksi dari DataAccessService, lihat App\Services\AccessRoleService.
+    use HasRoles;
     use Notifiable, SoftDeletes;
 
     public const ROLE_ADMIN = 'ADMIN';
@@ -39,6 +48,9 @@ class User extends Authenticatable implements FilamentUser, HasName
 
     /** Admin hanya melihat badan usaha di relasi dataAccessAreas. */
     public const DATA_ACCESS_SELECTED = 'selected';
+
+    /** Permission Shield untuk aksi "Masuk sebagai" (sama di keempat aplikasi). */
+    public const IMPERSONATE_PERMISSION = 'Impersonate:User';
 
     /** data_access diisi eksplisit sejak penyimpanan terakhir (fill, update, forceFill, atau assignment). */
     private bool $dataAccessAssigned = false;
@@ -138,7 +150,7 @@ class User extends Authenticatable implements FilamentUser, HasName
             return false;
         }
 
-        return Role::query()->whereKey($roleId)->value('name') === self::ROLE_ADMIN;
+        return JobLevel::query()->whereKey($roleId)->value('name') === self::ROLE_ADMIN;
     }
 
     /**
@@ -195,6 +207,117 @@ class User extends Authenticatable implements FilamentUser, HasName
     }
 
     /**
+     * Nama role spatie yang memegang semua permission (lihat `php artisan permissions:sync-super-role`).
+     */
+    public static function superAdminRoleName(): string
+    {
+        return (string) config('filament-shield.super_admin.name');
+    }
+
+    /**
+     * Permission Shield lewat role spatie (atau langsung), di kedua nilai config('access.driver'): role
+     * `super_admin` diproyeksikan ke akun di kedua mode. Tidak ada Gate::before, jadi hanya baris permission
+     * yang menentukan. False bila permission-nya belum dibuat atau tabel spatie belum ada (jeda deploy).
+     */
+    public function holdsPermission(string $permission): bool
+    {
+        try {
+            return $this->checkPermissionTo($permission);
+        } catch (QueryException) {
+            return false;
+        }
+    }
+
+    /**
+     * Permission master data (`Create:X`, `Update:X`, `Delete:X`; daftar di App\Support\MasterDataPermissions),
+     * dipanggil policy setelah aturan jangkauan data lolos. Berbeda dari holdsPermission(): di masa transisi
+     * deploy (antara `git pull` dan `migrate`) syarat ini belum berlaku, supaya admin tidak kehilangan hak tulis
+     * master data di jeda itu. Masa transisi hanya dua keadaan yang dipastikan secara eksplisit:
+     *
+     * - baris permission-nya belum dibuat (PermissionDoesNotExist), atau
+     * - tabel permission spatie belum ada (dicek ke skema, bukan disimpulkan dari query yang gagal).
+     *
+     * Kegagalan lain saat membaca permission (koneksi, kunci, tabel rusak) berarti tidak bisa dipastikan, jadi
+     * ditolak. Begitu barisnya ada, hanya pemegangnya yang lolos. Kelonggaran ini hanya untuk key master data;
+     * key lain dijawab holdsPermission().
+     */
+    public function holdsMasterDataPermission(string $permission): bool
+    {
+        if (! in_array($permission, MasterDataPermissions::keys(), true)) {
+            return $this->holdsPermission($permission);
+        }
+
+        // Hanya keberadaan barisnya yang menentukan kelonggaran; pemegangnya tetap dijawab holdsPermission().
+        try {
+            $this->filterPermission($permission);
+        } catch (PermissionDoesNotExist) {
+            return true;
+        } catch (QueryException) {
+            return self::permissionTableIsMissing();
+        }
+
+        return $this->holdsPermission($permission);
+    }
+
+    /**
+     * Tabel permission spatie belum dibuat (migrasi belum jalan). False bila skemanya sendiri tidak bisa dibaca.
+     */
+    private static function permissionTableIsMissing(): bool
+    {
+        try {
+            return ! Schema::hasTable((string) config('permission.table_names.permissions', 'permissions'));
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * Masuk sebagai akun lain (Filament Impersonate): admin dengan akses seluruh badan usaha yang memegang
+     * permission `Impersonate:User`.
+     */
+    public function canImpersonate(): bool
+    {
+        return DataAccessService::hasGlobalAccess($this) && $this->holdsPermission(self::IMPERSONATE_PERMISSION);
+    }
+
+    /**
+     * Boleh dimasuki oleh akun yang sedang login: bukan akun ADMIN (termasuk admin area), bisa masuk panel,
+     * jangkauan datanya berada di dalam jangkauan akun yang sedang login, dan semua permission-nya juga dipegang
+     * akun yang sedang login. Tabel Karyawan memanggilnya per baris.
+     */
+    public function canBeImpersonated(): bool
+    {
+        return once(function (): bool {
+            $impersonator = Filament::auth()->user();
+
+            if (! $impersonator instanceof self || DataAccessService::isAdmin($this)) {
+                return false;
+            }
+
+            return $this->canAccessPanel(Filament::getCurrentOrDefaultPanel())
+                && DataAccessService::coversReachOf($impersonator, $this)
+                && $this->hasNoPermissionBeyond($impersonator);
+        });
+    }
+
+    /**
+     * Semua permission akun ini (langsung maupun lewat role spatie) juga dipegang $impersonator. Tidak ada
+     * Gate::before di dnd: permission role `super_admin` bisa dicabut di halaman Peran, jadi super admin pun
+     * dibandingkan baris per baris. Bila permission tidak bisa dibaca, jawabannya tidak.
+     */
+    private function hasNoPermissionBeyond(self $impersonator): bool
+    {
+        try {
+            return $this->getAllPermissions()
+                ->pluck('name')
+                ->diff($impersonator->getAllPermissions()->pluck('name'))
+                ->isEmpty();
+        } catch (QueryException) {
+            return false;
+        }
+    }
+
+    /**
      * The attributes that are mass assignable.
      *
      * @var string[]
@@ -236,10 +359,10 @@ class User extends Authenticatable implements FilamentUser, HasName
         return $this->belongsTo(Area::class);
     }
 
-    /** @return BelongsTo<Role, $this> */
+    /** @return BelongsTo<JobLevel, $this> */
     public function role(): BelongsTo
     {
-        return $this->belongsTo(Role::class);
+        return $this->belongsTo(JobLevel::class, 'role_id');
     }
 
     /**
@@ -252,7 +375,18 @@ class User extends Authenticatable implements FilamentUser, HasName
         return $this->belongsToMany(Area::class, 'user_area_access')->withTimestamps();
     }
 
+    /**
+     * Akun ADMIN (super admin atau admin badan usaha), mengikuti config('access.driver').
+     */
     public function isAdmin(): bool
+    {
+        return DataAccessService::isAdmin($this);
+    }
+
+    /**
+     * Jabatan akun ini bernama ADMIN (aturan lama; sumber proyeksi role spatie). Untuk hak akses pakai isAdmin().
+     */
+    public function hasAdminJobLevel(): bool
     {
         return $this->role?->name === self::ROLE_ADMIN;
     }

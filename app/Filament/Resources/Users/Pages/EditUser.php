@@ -7,6 +7,7 @@ use App\Models\User;
 use Filament\Actions\DeleteAction;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
+use STS\FilamentImpersonate\Actions\Impersonate;
 
 class EditUser extends EditRecord
 {
@@ -82,6 +83,15 @@ class EditUser extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            Impersonate::make()
+                ->record($this->getRecord())
+                ->requiresConfirmation()
+                ->modalHeading(fn (User $record): string => __('filament-impersonate::action.modal_heading', ['name' => filament()->getUserName($record)]))
+                ->modalDescription(__('filament-impersonate::action.modal_description'))
+                ->modalSubmitActionLabel(__('filament-impersonate::action.modal_submit'))
+                ->redirectTo(fn (): string => filament()->getUrl())
+                ->backTo(fn (): string => UserResource::getUrl('index'))
+                ->hidden(fn (): bool => ! static::getResource()::canImpersonateUsers()),
             DeleteAction::make(),
         ];
     }

@@ -6,10 +6,21 @@ use App\Models\Cutpoint;
 use App\Models\User;
 use App\Services\ApprovalScopeService;
 use App\Services\DataAccessService;
-use Illuminate\Database\Eloquent\Builder;
 
 class CutpointPolicy
 {
+    /**
+     * Permission Shield "kelola potongan poin tim": pemegangnya yang bukan ADMIN melihat, membuat, mengubah, dan
+     * menghapus potongan poin bawahan approval-nya (langsung + satu level). Dulu melekat pada satu id user di
+     * kode. Untuk akun ADMIN tidak berpengaruh: aturan super admin / admin per badan usaha diperiksa lebih dulu.
+     */
+    public const MANAGE_TEAM_PERMISSION = 'ManageTeam:Cutpoint';
+
+    public static function canManageTeamCutpoints(User $user): bool
+    {
+        return $user->holdsPermission(self::MANAGE_TEAM_PERMISSION);
+    }
+
     /**
      * Super admin: ADMIN dengan akses seluruh badan usaha.
      */
@@ -20,7 +31,7 @@ class CutpointPolicy
 
     private function canManageScopedCutpoint(User $user): bool
     {
-        return $user->id === 3;
+        return self::canManageTeamCutpoints($user);
     }
 
     private function isWithinManagedScope(User $user, int $targetUserId): bool
@@ -60,13 +71,10 @@ class CutpointPolicy
         }
 
         if ($owner instanceof User) {
-            return ! $owner->isAdmin();
+            return ! DataAccessService::isAdmin($owner);
         }
 
-        return ! User::withTrashed()
-            ->whereKey($owner)
-            ->whereHas('role', fn (Builder $role) => $role->where('name', User::ROLE_ADMIN))
-            ->exists();
+        return ! DataAccessService::scopeAdminAccounts(User::withTrashed()->whereKey($owner))->exists();
     }
 
     /**
