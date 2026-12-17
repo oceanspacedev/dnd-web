@@ -10,8 +10,10 @@ use App\Policies\AttendancePolicy;
 use App\Policies\CutpointPolicy;
 use App\Services\AccessRoleService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -189,6 +191,32 @@ class SpecialAccessPermissionTest extends TestCase
         $this->assertSame(0, DB::table('model_has_permissions')->count());
 
         $this->migration()->down();
+    }
+
+    public function test_only_the_exact_username_counts_as_the_special_attendance_account(): void
+    {
+        // Collation `_ci` MySQL menyamakan keduanya dengan 'darkini'; yang dihitung hanya beda huruf besar/kecil.
+        $padded = $this->fixtureUser('darkini ', 'STAFF', $this->home);
+        $accented = $this->fixtureUser('darkíni', 'STAFF', $this->home);
+
+        $this->migration()->up();
+
+        $this->assertSame(['ManageAll:Attendance'], $this->directPermissions($this->darkini));
+
+        foreach ([$padded, $accented] as $lookalike) {
+            $this->assertSame([], $this->directPermissions($lookalike), $lookalike->username);
+            $this->assertFalse(AttendancePolicy::canManageAllAttendance($this->freshUser($lookalike)), $lookalike->username);
+        }
+
+        $this->assertSame(0, Artisan::call('foundation:audit'));
+        $block = Str::between(Artisan::output(), '== Akun akses khusus (username darkini, user id 3) ==', '== Paritas');
+
+        $this->assertMatchesRegularExpression('/^\| '.$this->darkini->id.'\s+\| Darkini\s+\|/m', $block);
+        $this->assertMatchesRegularExpression('/^\| 3\s+\| lead_three\s+\|/m', $block);
+
+        foreach ([$padded, $accented] as $lookalike) {
+            $this->assertDoesNotMatchRegularExpression('/^\| '.$lookalike->id.'\s+\|/m', $block, $lookalike->username);
+        }
     }
 
     public function test_another_account_gets_the_capability_with_the_permission_and_not_without_it(): void

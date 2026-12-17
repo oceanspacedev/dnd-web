@@ -4,9 +4,13 @@ namespace Tests\Feature\AccessRoles;
 
 use App\Filament\Resources\Areas\AreaResource;
 use App\Filament\Resources\Areas\Pages\ManageAreas;
+use App\Filament\Resources\Kpis\Pages\CreateKpi;
+use App\Filament\Resources\Users\Pages\ListUsers;
+use App\Imports\UsersImport;
 use App\Models\ApprovalRule;
 use App\Models\Area;
 use App\Models\AttendanceComponent;
+use App\Models\Divisi;
 use App\Models\KpiCategory;
 use App\Models\KpiDescription;
 use App\Models\Position;
@@ -17,12 +21,14 @@ use App\Services\DataAccessService;
 use BezhanSalleh\FilamentShield\Resources\Roles\Pages\EditRole;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Repeater;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\Sanctum;
+use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use RuntimeException;
 use Spatie\Permission\Models\Permission;
@@ -338,6 +344,76 @@ class MasterDataPermissionTest extends TestCase
 
         $this->assertTrue(Gate::forUser($this->freshSuper())->allows('update', $this->area));
         $this->assertNotContains('Update:Area', $this->permissionNames($this->areaRole));
+    }
+
+    public function test_inline_creation_from_other_forms_needs_the_create_permission(): void
+    {
+        $createPosition = TestAction::make('createOption')->schemaComponent('position_id');
+        $createDescription = TestAction::make('createOption')->schemaComponent('kpi_details_main.0.kpi_description_id_main');
+        $positionModal = fn (): Testable => Livewire::test(ListUsers::class)
+            ->selectTableRecords([$this->staff->getKey()])
+            ->mountAction(TestAction::make('update_position')->table()->bulk());
+        $kpiForm = fn (): Testable => Livewire::test(CreateKpi::class)
+            ->fillForm(['kpi_details_main' => [['count_typeMain' => 'NON']]]);
+        $undoRepeaterFake = Repeater::fake();
+
+        try {
+            $this->actingAs($this->super);
+            $positionModal()->callAction($createPosition, ['name' => 'POSISI BARU'])->assertHasNoActionErrors();
+            $kpiForm()->callAction($createDescription, ['description' => 'DESKRIPSI BARU'])->assertHasNoActionErrors();
+            $this->assertTrue(Position::query()->where('name', 'POSISI BARU')->exists());
+            $this->assertTrue(KpiDescription::query()->where('description', 'DESKRIPSI BARU')->exists());
+
+            $this->superRole->revokePermissionTo(['Create:Position', 'Create:KpiDescription']);
+            $this->actingAs($this->freshSuper());
+            $positionModal()->assertActionHidden($createPosition);
+            $kpiForm()->assertActionHidden($createDescription);
+
+            // Admin badan usaha tertentu memegang Create:Position, tetapi Posisi tetap master data super admin.
+            $this->actingAs($this->scoped);
+            $positionModal()->assertActionHidden($createPosition);
+        } finally {
+            $undoRepeaterFake();
+        }
+    }
+
+    public function test_users_import_creates_missing_master_data_only_with_the_create_permission(): void
+    {
+        // Satu baris per master data yang belum ada: Area, Divisi, lalu Posisi.
+        $import = static function (string $suffix): UsersImport {
+            $import = new UsersImport;
+            $import->model(['id_karyawan' => "A-{$suffix}", 'nama_lengkap' => "Area {$suffix}", 'role' => 'STAFF', 'area' => "AREA {$suffix}", 'divisi' => 'UMUM']);
+            $import->model(['id_karyawan' => "D-{$suffix}", 'nama_lengkap' => "Divisi {$suffix}", 'role' => 'STAFF', 'area' => 'COO', 'divisi' => "DIVISI {$suffix}"]);
+            $import->model(['id_karyawan' => "P-{$suffix}", 'nama_lengkap' => "Posisi {$suffix}", 'role' => 'STAFF', 'area' => 'COO', 'divisi' => 'UMUM', 'position' => "POSISI {$suffix}"]);
+
+            return $import;
+        };
+        $created = static fn (string $suffix): array => [
+            Area::query()->where('name', "AREA {$suffix}")->exists(),
+            Divisi::query()->where('name', "DIVISI {$suffix}")->exists(),
+            Position::query()->where('name', "POSISI {$suffix}")->exists(),
+            User::query()->whereIn('employee_id', ["A-{$suffix}", "D-{$suffix}", "P-{$suffix}"])->count(),
+        ];
+
+        $this->superRole->revokePermissionTo(['Create:Area', 'Create:Divisi', 'Create:Position']);
+        $this->actingAs($this->freshSuper());
+
+        $this->assertSame([
+            'Baris 2: Anda tidak memiliki izin untuk membuat Area baru: AREA DITOLAK',
+            'Baris 3: Anda tidak memiliki izin untuk membuat Divisi baru: DIVISI DITOLAK',
+            'Baris 4: Anda tidak memiliki izin untuk membuat Posisi baru: POSISI DITOLAK',
+        ], $import('DITOLAK')->getErrors());
+        $this->assertSame([false, false, false, 0], $created('DITOLAK'));
+
+        $this->superRole->givePermissionTo(['Create:Area', 'Create:Divisi', 'Create:Position']);
+        $this->actingAs($this->freshSuper());
+        $this->assertSame([], $import('SUPER')->getErrors());
+        $this->assertSame([true, true, true, 3], $created('SUPER'));
+
+        // Tanpa login (CLI, seeder) yang belum ada tetap dibuat.
+        auth()->logout();
+        $this->assertSame([], $import('CLI')->getErrors());
+        $this->assertSame([true, true, true, 3], $created('CLI'));
     }
 
     /**

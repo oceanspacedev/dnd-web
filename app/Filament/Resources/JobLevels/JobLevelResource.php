@@ -13,11 +13,13 @@ use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Collection;
 
 class JobLevelResource extends Resource
 {
@@ -106,9 +108,22 @@ class JobLevelResource extends Resource
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    // Periksa policy per Jabatan: Jabatan ADMIN terakhir tidak ikut terhapus.
+                    // Periksa policy per Jabatan: Jabatan ADMIN terakhir tidak ikut terhapus. Dua Jabatan ADMIN yang
+                    // masing-masing memegang super admin lolos satu per satu, jadi pilihan utuhnya diperiksa lagi.
                     DeleteBulkAction::make()
-                        ->authorizeIndividualRecords(),
+                        ->authorizeIndividualRecords()
+                        ->before(function (DeleteBulkAction $action, Collection $records): void {
+                            if (! DataAccessService::wouldLeaveNoGlobalAdminJobLevel($records)) {
+                                return;
+                            }
+
+                            Notification::make()
+                                ->title(DataAccessService::LAST_GLOBAL_ADMIN_MESSAGE)
+                                ->danger()
+                                ->send();
+
+                            $action->cancel();
+                        }),
                 ]),
             ]);
     }

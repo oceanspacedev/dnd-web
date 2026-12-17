@@ -108,6 +108,9 @@ return new class extends Migration
      * Akun yang sebelumnya disebut di kode: username dicocokkan tanpa membedakan huruf besar/kecil (seperti
      * pengecekan lama), id persis. Kosong bila akunnya tidak ada.
      *
+     * Username dibandingkan di PHP: collation `_ci` MySQL menyamakan 'darkini ' dan 'darkíni' dengan 'darkini',
+     * jadi SQL hanya mengambil kandidat.
+     *
      * @return array<string, list<int>>
      */
     private function specialHolders(): array
@@ -115,9 +118,13 @@ return new class extends Migration
         $ids = static fn ($query): array => $query->pluck('id')->map(static fn ($id): int => (int) $id)->all();
 
         return [
-            AttendancePolicy::MANAGE_ALL_PERMISSION => $ids(
-                DB::table('users')->whereRaw('LOWER(username) = ?', [self::ATTENDANCE_USERNAME]),
-            ),
+            AttendancePolicy::MANAGE_ALL_PERMISSION => DB::table('users')
+                ->whereRaw('LOWER(username) LIKE ?', [self::ATTENDANCE_USERNAME.'%'])
+                ->get(['id', 'username'])
+                ->filter(static fn (object $user): bool => strtolower((string) $user->username) === self::ATTENDANCE_USERNAME)
+                ->map(static fn (object $user): int => (int) $user->id)
+                ->values()
+                ->all(),
             CutpointPolicy::MANAGE_TEAM_PERMISSION => $ids(
                 DB::table('users')->where('id', self::CUTPOINT_USER_ID),
             ),

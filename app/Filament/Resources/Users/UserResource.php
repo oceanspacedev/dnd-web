@@ -50,6 +50,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Date;
@@ -1938,7 +1939,12 @@ class UserResource extends Resource
                                         ->label('Nama Posisi Baru')
                                         ->required(),
                                 ])
-                                ->createOptionUsing(fn (array $data): int => (int) Position::create($data)->getKey()),
+                                ->createOptionAction(fn (Action $action): Action => $action->visible(fn (): bool => (bool) static::actor()?->can('create', Position::class)))
+                                ->createOptionUsing(function (array $data): int {
+                                    abort_unless((bool) static::actor()?->can('create', Position::class), 403);
+
+                                    return (int) Position::create($data)->getKey();
+                                }),
                         ])
                         ->action(function (Collection $records, array $data): void {
                             $position = Position::find($data['position_id']);
@@ -2048,13 +2054,35 @@ class UserResource extends Resource
                         ->deselectRecordsAfterCompletion(),
                     // Periksa policy per karyawan (UserPolicy tidak punya deleteAny/restoreAny/forceDeleteAny).
                     DeleteBulkAction::make()
-                        ->authorizeIndividualRecords(),
+                        ->authorizeIndividualRecords()
+                        ->before(fn (BulkAction $action, EloquentCollection $records) => static::keepLastGlobalAdmin($action, $records)),
                     RestoreBulkAction::make()
                         ->authorizeIndividualRecords(),
                     ForceDeleteBulkAction::make()
-                        ->authorizeIndividualRecords(),
+                        ->authorizeIndividualRecords()
+                        ->before(fn (BulkAction $action, EloquentCollection $records) => static::keepLastGlobalAdmin($action, $records)),
                 ]),
             ]);
+    }
+
+    /**
+     * Hook `before` hapus massal karyawan. Policy memeriksa akun satu per satu, jadi dua super admin terakhir yang
+     * dipilih bersama masing-masing lolos; seluruh aksi dibatalkan bila tidak ada super admin aktif yang tersisa.
+     *
+     * @param  EloquentCollection<int, User>  $records
+     */
+    protected static function keepLastGlobalAdmin(BulkAction $action, EloquentCollection $records): void
+    {
+        if (! DataAccessService::wouldLeaveNoGlobalAdmin($records)) {
+            return;
+        }
+
+        Notification::make()
+            ->title(DataAccessService::LAST_GLOBAL_ADMIN_MESSAGE)
+            ->danger()
+            ->send();
+
+        $action->cancel();
     }
 
     protected static function resolveActiveReminderSetting(

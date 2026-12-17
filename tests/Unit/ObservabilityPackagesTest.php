@@ -42,4 +42,30 @@ class ObservabilityPackagesTest extends TestCase
         $this->assertStringContainsString('php artisan horizon:terminate', $deploy);
         $this->assertStringNotContainsString('queue:work', $deploy);
     }
+
+    public function test_deploy_script_stays_in_maintenance_mode_until_every_step_succeeded(): void
+    {
+        $deploy = (string) file_get_contents(dirname(__DIR__, 2).'/deploy.sh');
+        $commands = array_values(array_filter(
+            array_map(trim(...), explode("\n", $deploy)),
+            static fn (string $line): bool => $line !== '' && ! str_starts_with($line, '#'),
+        ));
+        $order = static function (string $command) use ($commands): int {
+            foreach ($commands as $index => $line) {
+                if (str_starts_with($line, $command)) {
+                    return $index;
+                }
+            }
+
+            self::fail("deploy.sh tidak menjalankan {$command}");
+        };
+
+        $this->assertContains('set -euo pipefail', $commands);
+        $this->assertLessThan($order('php artisan down'), $order('if [ -f vendor/autoload.php ]; then'));
+        $this->assertLessThan($order('git pull'), $order('php artisan down'));
+        $this->assertLessThan($order('php artisan optimize'), $order('php artisan migrate'));
+        $this->assertLessThan($order('php artisan permissions:sync-super-role'), $order('php artisan optimize'));
+        $this->assertLessThan($order('php artisan horizon:terminate'), $order('php artisan permissions:sync-super-role'));
+        $this->assertSame('php artisan up', end($commands));
+    }
 }

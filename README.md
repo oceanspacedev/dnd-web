@@ -136,6 +136,7 @@ Halaman Peran menawarkan tepat permission berikut, dan hanya ini yang diperiksa 
 - Larangan lain di policy tetap berlaku bagi pemegang permission: versi aturan penilaian yang terkunci, komponen kehadiran yang sudah dipakai, Jabatan `ADMIN` terakhir.
 - **Jeda deploy:** syarat ini baru berlaku setelah baris permission-nya ada (`User::holdsMasterDataPermission()`). Di antara `git pull` dan `migrate` barisnya belum ada, jadi super admin tetap bisa menulis master data seperti sebelumnya. Kelonggaran ini hanya untuk key master data di atas; lima permission keamanan dan dua akses khusus ditolak selama barisnya belum ada. Akibatnya menghapus baris permission master data dengan tangan sama dengan mematikan syaratnya; jangan dihapus.
 - `KpiReminderSetting` (Pengaturan Pengingat KPI) tidak diatur permission: resource itu tidak punya policy.
+- Pengecualian terarah: tambah Posisi langsung dari form Karyawan / Tim Saya tetap terbuka untuk editor yang berhak mengelola karyawan (`UsersFilamentScopeTest::test_inline_position_creation_is_unchanged_for_every_editor`), dan pembuatan deskripsi KPI tugas tambahan staf di `ChecklistKPI` tetap terbuka agar staf dapat mencatat tugas tambahan; sedangkan aksi massal `Ubah Posisi Massal`, tambah deskripsi KPI di form KPI, dan pembuatan `Area`/`Divisi`/`Position` lewat impor karyawan memeriksa izin `Create:*`.
 
 Berlaku untuk semuanya:
 
@@ -753,7 +754,7 @@ Aplikasi di-deploy sebagai aplikasi Laravel biasa (Nginx + PHP-FPM, MySQL/MariaD
 bash deploy.sh
 ```
 
-[`deploy.sh`](deploy.sh) menarik branch checkout situs itu (`git pull --ff-only`), `composer install --no-dev`, `npm ci && npm run build`, `php artisan migrate --force`, `php artisan optimize`, lalu `php artisan horizon:terminate` agar worker memuat kode baru. Nyalakan **Auto Deployment** pada kedua situs, sehingga push ke `staging` men-deploy staging dan merge ke `main` men-deploy production. Deploy pertama jalankan manual dari Vito setelah `.env` terisi.
+[`deploy.sh`](deploy.sh) mengaktifkan mode maintenance (`php artisan down --retry=60` bila `vendor/autoload.php` sudah ada), menarik branch checkout situs itu (`git pull --ff-only`), menjalankan `composer install --no-dev`, `npm ci && npm run build`, `php artisan migrate --force`, `php artisan optimize`, `php artisan permissions:sync-super-role`, `php artisan horizon:terminate` agar worker memuat kode baru, lalu membuka kembali situs (`php artisan up`) hanya jika seluruh langkah sukses. Nyalakan **Auto Deployment** pada kedua situs, sehingga push ke `staging` men-deploy staging dan merge ke `main` men-deploy production. Deploy pertama jalankan manual dari Vito setelah `.env` terisi (dan sebelum merge pertama dari `origin/main` yang `deploy.sh` lamanya berhenti di `horizon:terminate` tanpa `php artisan up`, matikan Auto Deployment sementara, jalankan `php artisan down --retry=60`, tarik `main` terbaru dengan `git pull --ff-only origin main` setelah merge agar `deploy.sh` baru terpasang, jalankan `bash deploy.sh`, pastikan situs kembali online, lalu aktifkan kembali Auto Deployment). Setiap deploy menjalankan `permissions:sync-super-role`, yang menyamakan ulang peran `super_admin` dengan seluruh katalog permission.
 
 ### Kebutuhan server
 

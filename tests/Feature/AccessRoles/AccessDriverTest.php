@@ -6,6 +6,7 @@ use App\Filament\Resources\JobLevels\Pages\ManageJobLevels;
 use App\Filament\Resources\Users\Pages\EditUser;
 use App\Filament\Resources\Users\Pages\ListUsers;
 use App\Models\Area;
+use App\Models\JobLevel;
 use App\Models\User;
 use App\Services\AccessRoleService;
 use App\Services\DataAccessService;
@@ -13,6 +14,7 @@ use BezhanSalleh\FilamentShield\Resources\Roles\Pages\EditRole;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Actions\ForceDeleteBulkAction;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -371,6 +373,88 @@ class AccessDriverTest extends TestCase
         $this->assertNotNull($adminLevel->fresh());
         $this->assertNull($staffLevel->fresh());
         $this->assertTrue(DataAccessService::hasGlobalAccess($super->fresh()));
+    }
+
+    #[DataProvider('drivers')]
+    public function test_the_last_two_super_admins_cannot_be_deleted_together_in_bulk(string $driver): void
+    {
+        config(['access.driver' => $driver]);
+
+        $super = $this->fixtureGlobalAdmin('super', $this->home);
+        $second = $this->fixtureGlobalAdmin('second_super', $this->home);
+
+        // Policy memeriksa satu per satu: masing-masing boleh dihapus karena yang lain masih ada.
+        foreach (['delete', 'forceDelete'] as $ability) {
+            $this->assertTrue(Gate::forUser($super)->allows($ability, $super), $ability);
+            $this->assertTrue(Gate::forUser($super)->allows($ability, $second), $ability);
+        }
+
+        $this->actingAs($super);
+
+        foreach ([DeleteBulkAction::class, ForceDeleteBulkAction::class] as $action) {
+            Livewire::test(ListUsers::class)
+                ->callTableBulkAction($action, [$super, $second])
+                ->assertNotified(DataAccessService::LAST_GLOBAL_ADMIN_MESSAGE);
+
+            foreach ([$super, $second] as $admin) {
+                $this->assertNotNull($admin->fresh(), $action);
+                $this->assertFalse($admin->fresh()->trashed(), $action);
+                $this->assertTrue(DataAccessService::hasGlobalAccess($admin->fresh()), $action);
+            }
+        }
+
+        // Dengan super admin ketiga yang tidak dipilih, keduanya boleh dihapus sekaligus.
+        $third = $this->fixtureGlobalAdmin('third_super', $this->home);
+        $this->resetAccessMemos();
+        $this->actingAs($third);
+
+        Livewire::test(ListUsers::class)
+            ->callTableBulkAction(DeleteBulkAction::class, [$super, $second]);
+
+        $this->assertTrue($super->fresh()->trashed());
+        $this->assertTrue($second->fresh()->trashed());
+        $this->assertTrue(DataAccessService::isLastGlobalAdmin($third->fresh()));
+    }
+
+    #[DataProvider('drivers')]
+    public function test_two_admin_job_levels_holding_the_only_super_admins_cannot_be_deleted_together(string $driver): void
+    {
+        config(['access.driver' => $driver]);
+
+        $super = $this->fixtureGlobalAdmin('super', $this->home);
+        $adminLevel = $this->fixtureRole('ADMIN');
+        // Nama Jabatan tidak unik: Jabatan ADMIN kedua memegang super admin lain.
+        $secondAdminLevel = JobLevel::query()->create(['name' => User::ROLE_ADMIN, 'level' => 100]);
+        $second = $this->fixtureUser('second_super', 'STAFF', $this->home, null, [
+            'role_id' => $secondAdminLevel->id,
+            'data_access' => User::DATA_ACCESS_ALL,
+        ]);
+        $staffLevel = $this->fixtureRole('STAFF');
+
+        $this->assertTrue(DataAccessService::hasGlobalAccess($second));
+        $this->assertTrue(Gate::forUser($super)->allows('delete', $adminLevel));
+        $this->assertTrue(Gate::forUser($super)->allows('delete', $secondAdminLevel));
+
+        $this->actingAs($super);
+
+        Livewire::test(ManageJobLevels::class)
+            ->callTableBulkAction(DeleteBulkAction::class, [$adminLevel, $secondAdminLevel, $staffLevel])
+            ->assertNotified(DataAccessService::LAST_GLOBAL_ADMIN_MESSAGE);
+
+        $this->assertNotNull($adminLevel->fresh());
+        $this->assertNotNull($secondAdminLevel->fresh());
+        $this->assertNotNull($staffLevel->fresh());
+        $this->assertTrue(DataAccessService::hasGlobalAccess($super->fresh()));
+        $this->assertTrue(DataAccessService::hasGlobalAccess($second->fresh()));
+
+        // Selama satu Jabatan ADMIN dengan super admin tersisa, Jabatan ADMIN lain boleh ikut dihapus massal.
+        Livewire::test(ManageJobLevels::class)
+            ->callTableBulkAction(DeleteBulkAction::class, [$secondAdminLevel, $staffLevel]);
+
+        $this->assertNull($secondAdminLevel->fresh());
+        $this->assertNull($staffLevel->fresh());
+        $this->assertNotNull($adminLevel->fresh());
+        $this->assertTrue(DataAccessService::isLastGlobalAdmin($super->fresh()));
     }
 
     /**

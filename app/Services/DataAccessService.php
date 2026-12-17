@@ -6,6 +6,7 @@ use App\Models\JobLevel;
 use App\Models\User;
 use App\Policies\AttendancePolicy;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 
@@ -188,7 +189,19 @@ class DataAccessService
      */
     public static function isLastGlobalAdmin(User $user): bool
     {
-        return ! $user->trashed() && self::hasGlobalAccess($user) && ! self::anotherGlobalAdminExists($user);
+        return self::wouldLeaveNoGlobalAdmin(new Collection([$user]));
+    }
+
+    /**
+     * Menghapus $users sekaligus tidak menyisakan super admin aktif: dua super admin terakhir yang dipilih bersama
+     * lolos policy satu per satu (masing-masing masih punya pengganti), tetapi tidak bila dihapus bersama.
+     *
+     * @param  Collection<int, User>  $users
+     */
+    public static function wouldLeaveNoGlobalAdmin(Collection $users): bool
+    {
+        return $users->contains(static fn (User $user): bool => ! $user->trashed() && self::hasGlobalAccess($user))
+            && self::scopeGlobalAdmins(User::query()->whereKeyNot($users->modelKeys()))->doesntExist();
     }
 
     /**
@@ -197,9 +210,19 @@ class DataAccessService
      */
     public static function isLastGlobalAdminJobLevel(JobLevel $jobLevel): bool
     {
-        return $jobLevel->exists
-            && $jobLevel->getOriginal('name') === User::ROLE_ADMIN
-            && ! self::scopeGlobalAdmins(User::query()->where('role_id', '!=', $jobLevel->getKey()))->exists();
+        return self::wouldLeaveNoGlobalAdminJobLevel(new Collection([$jobLevel]));
+    }
+
+    /**
+     * Menghapus $jobLevels sekaligus tidak menyisakan super admin: dua Jabatan bernama ADMIN yang masing-masing
+     * memegang super admin lolos policy satu per satu, tetapi tidak bila dihapus bersama.
+     *
+     * @param  Collection<int, JobLevel>  $jobLevels
+     */
+    public static function wouldLeaveNoGlobalAdminJobLevel(Collection $jobLevels): bool
+    {
+        return $jobLevels->contains(static fn (JobLevel $jobLevel): bool => $jobLevel->exists && $jobLevel->getOriginal('name') === User::ROLE_ADMIN)
+            && self::scopeGlobalAdmins(User::query()->whereNotIn('role_id', $jobLevels->modelKeys()))->doesntExist();
     }
 
     /**

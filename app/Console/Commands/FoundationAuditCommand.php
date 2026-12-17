@@ -200,13 +200,17 @@ class FoundationAuditCommand extends Command
             $grantsReadable = Schema::hasTable($this->permissionTable('permissions'))
                 && Schema::hasTable($this->permissionTable('model_has_permissions'));
 
+            // Username dibandingkan di PHP, sama dengan migrasinya: collation `_ci` MySQL menyamakan 'darkini '
+            // dan 'darkíni' dengan 'darkini', jadi SQL hanya mengambil kandidat.
             $rows = DB::table('users')
                 ->leftJoin($this->jobLevelTable().' as job_level', 'job_level.id', '=', 'users.role_id')
                 ->where(fn (Builder $query) => $query
-                    ->whereRaw('LOWER(users.username) = ?', [self::ATTENDANCE_USERNAME])
+                    ->whereRaw('LOWER(users.username) LIKE ?', [self::ATTENDANCE_USERNAME.'%'])
                     ->orWhere('users.id', self::CUTPOINT_USER_ID))
                 ->orderBy('users.id')
                 ->get(['users.id', 'users.username', 'users.deleted_at', 'job_level.name as job_level'])
+                ->filter(static fn (object $row): bool => (int) $row->id === self::CUTPOINT_USER_ID
+                    || strtolower((string) $row->username) === self::ATTENDANCE_USERNAME)
                 ->map(fn (object $row): array => [
                     $row->id,
                     $row->username,
@@ -219,6 +223,7 @@ class FoundationAuditCommand extends Command
                         ])) ?: '-')
                         : 'tabel permission belum ada',
                 ])
+                ->values()
                 ->all();
 
             $this->tableOrNone(['ID', 'Username', 'Jabatan', 'Status', 'Permission khusus (langsung)'], $rows);
