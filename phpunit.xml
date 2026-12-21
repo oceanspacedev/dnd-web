@@ -20,6 +20,7 @@
     <php>
         <ini name="memory_limit" value="512M"/>
         <env name="APP_ENV" value="testing"/>
+        <env name="APP_NAME" value="DnD"/>
         <env name="ACCESS_DRIVER" value="legacy"/>
         <env name="APP_KEY" value="base64:2fl+Ktvkfl+Fuz4Qp/A75G2RTiWVA/OkLElaue7qiOM="/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>

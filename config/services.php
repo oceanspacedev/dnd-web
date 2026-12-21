@@ -36,7 +36,8 @@ return [
     ],
 
     'whatsapp' => [
-        'api_url' => env('WAG_URL', 'https://waghub.mekayastudio.com'),
+        // An empty WAG_URL= line still falls back to WagHub.
+        'api_url' => env('WAG_URL') ?: 'https://waghub.mekayastudio.com',
         'api_key' => env('WAG_TOKEN'),
         'connect_timeout' => (int) env('WA_CONNECT_TIMEOUT', 5),
         'timeout' => (int) env('WA_API_TIMEOUT', 15),
