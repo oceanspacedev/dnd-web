@@ -6,6 +6,7 @@ use App\Exports\KpiMonthlyExport;
 use App\Exports\KpiPerDivisionExport;
 use App\Filament\Resources\Kpis\KpiResource;
 use App\Models\Divisi;
+use App\Models\JobLevel;
 use App\Models\Kpi;
 use App\Models\Position;
 use App\Models\User;
@@ -15,12 +16,14 @@ use Exception;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Date;
 use Maatwebsite\Excel\Facades\Excel;
@@ -71,12 +74,24 @@ class ListKpis extends ListRecords
                             ->searchable()
                             ->preload()
                             ->options(fn (): array => static::exportDivisionOptions())
+                            ->helperText('Kosongkan untuk semua divisi.')
                             ->visible(fn ($get) => $get('export_by') === 'division' && DataAccessService::isAdmin(auth()->user())),
+                        CheckboxList::make('job_level_ids')
+                            ->label('Jabatan')
+                            ->options(fn (): array => JobLevel::query()
+                                ->orderBy('level')
+                                ->orderBy('name')
+                                ->pluck('name', 'id')
+                                ->all())
+                            ->helperText('Kosongkan untuk semua jabatan.')
+                            ->columns(['default' => 1, 'sm' => 2])
+                            ->live(),
                         Select::make('user_id')
                             ->label('User')
                             ->searchable()
                             ->preload()
-                            ->options(fn (): array => static::exportUserOptions())
+                            ->options(fn (Get $get): array => static::exportUserOptions($get('job_level_ids') ?? []))
+                            ->helperText('Kosongkan untuk semua user.')
                             ->visible(fn ($get) => $get('export_by') === 'user' && static::canChooseOtherUsers()),
                         TextInput::make('tahun')
                             ->label('Tahun')
@@ -117,7 +132,7 @@ class ListKpis extends ListRecords
                             : ApprovalScopeService::getManagedUserIdsOneLevelDown((int) auth()->id());
 
                         // Batas karyawan yang boleh masuk file export. null = tanpa batas (super admin).
-                        $allowedUserIds = static::exportAllowedUserIds();
+                        $allowedUserIds = static::exportAllowedUserIds($data['job_level_ids'] ?? []);
 
                         if (! $isAdmin && ! $exportByUser) {
                             Notification::make()
@@ -166,10 +181,13 @@ class ListKpis extends ListRecords
                             return;
                         }
 
-                        $divisiId = filled($requestedDivisiId) ? $requestedDivisiId : ($user?->divisi_id ?? $actor->divisi_id);
-                        $divisi = Divisi::where('id', $divisiId)->first();
-                        $divisionName = $user && $user->divisi ? $user->divisi->name : ($divisi->name ?? $actor->divisi?->name ?? 'Semua');
+                        // Tanpa user dan divisi: semua karyawan dalam $allowedUserIds, bukan hanya divisi actor.
+                        $divisiId = $user ? $user->divisi_id : $requestedDivisiId;
+                        $divisionName = Divisi::find($divisiId)?->name ?? 'Semua';
                         $fileSuffix = $user ? '_'.$user->nama_lengkap : '';
+
+                        // Export setahun untuk semua karyawan memuncak di sekitar 300 MB.
+                        ini_set('memory_limit', '512M');
 
                         if ($isYear) {
                             $year = $data['tahun'];
@@ -472,32 +490,28 @@ class ListKpis extends ListRecords
      * Opsi user untuk export: super admin semua (kecuali id 1); admin badan usaha tertentu
      * hanya karyawan yang terlihat; non-admin bawahan langsung + satu level.
      *
+     * @param  list<int|string>  $jobLevelIds
      * @return array<int, string>
      */
-    protected static function exportUserOptions(): array
+    protected static function exportUserOptions(array $jobLevelIds = []): array
     {
         $actor = auth()->user();
 
         if (DataAccessService::hasGlobalAccess($actor)) {
-            return User::where('id', '<>', 1)
-                ->orderBy('nama_lengkap')
-                ->pluck('nama_lengkap', 'id')
-                ->toArray();
+            $usersQuery = User::where('id', '<>', 1);
+        } elseif (DataAccessService::isAreaScopedAdmin($actor)) {
+            $usersQuery = static::visibleUsersQuery();
+        } else {
+            $managedUserIds = ApprovalScopeService::getManagedUserIdsOneLevelDown((int) auth()->id());
+            if ($managedUserIds === []) {
+                return [];
+            }
+
+            $usersQuery = User::whereIn('id', $managedUserIds);
         }
 
-        if (DataAccessService::isAreaScopedAdmin($actor)) {
-            return static::visibleUsersQuery()
-                ->orderBy('nama_lengkap')
-                ->pluck('nama_lengkap', 'id')
-                ->toArray();
-        }
-
-        $managedUserIds = ApprovalScopeService::getManagedUserIdsOneLevelDown((int) auth()->id());
-        if ($managedUserIds === []) {
-            return [];
-        }
-
-        return User::whereIn('id', $managedUserIds)
+        return $usersQuery
+            ->when($jobLevelIds !== [], fn (Builder $query): Builder => $query->whereIn('role_id', $jobLevelIds))
             ->orderBy('nama_lengkap')
             ->pluck('nama_lengkap', 'id')
             ->toArray();
@@ -529,14 +543,20 @@ class ListKpis extends ListRecords
     }
 
     /**
-     * Batas user di dalam file export. null = tanpa batas (super admin); admin badan usaha tertentu =
-     * badan usaha yang diizinkan + tim + diri sendiri; non-admin = diri sendiri + bawahan.
-     *
-     * @return array<int>|null
+     * @param  list<int|string>  $jobLevelIds
+     * @return list<int>|null
      */
-    protected static function exportAllowedUserIds(): ?array
+    protected static function exportAllowedUserIds(array $jobLevelIds): ?array
     {
-        return DataAccessService::visibleUserIds(auth()->user());
+        if ($jobLevelIds === []) {
+            return DataAccessService::visibleUserIds(auth()->user());
+        }
+
+        return static::visibleUsersQuery()
+            ->whereIn('role_id', $jobLevelIds)
+            ->pluck('users.id')
+            ->map(static fn (int|string $id): int => (int) $id)
+            ->all();
     }
 
     /**

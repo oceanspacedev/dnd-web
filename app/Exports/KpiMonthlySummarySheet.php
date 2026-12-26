@@ -57,8 +57,6 @@ class KpiMonthlySummarySheet implements FromArray, WithHeadings, WithMapping, Wi
             $usersQuery->where('id', $this->userId);
         } elseif ($this->divisi_id) {
             $usersQuery->where('divisi_id', $this->divisi_id);
-        } else {
-            $usersQuery->where('divisi_id', auth()->user()?->divisi_id);
         }
 
         // Hanya karyawan dalam cakupan aktor (badan usaha / tim); null = tanpa batas.

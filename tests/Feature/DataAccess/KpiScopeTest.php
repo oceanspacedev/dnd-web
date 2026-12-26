@@ -3,6 +3,7 @@
 namespace Tests\Feature\DataAccess;
 
 use App\Exports\KpiMonthlyDetailSheet;
+use App\Exports\KpiMonthlyExport;
 use App\Exports\KpiMonthlySummarySheet;
 use App\Exports\KpiPerDivisionDetailSheet;
 use App\Exports\KpiPerDivisionExport;
@@ -20,6 +21,7 @@ use App\Models\KpiType;
 use App\Models\Position;
 use App\Models\User;
 use App\Services\KpiCacheService;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Illuminate\Database\Events\QueryExecuted;
@@ -530,11 +532,192 @@ class KpiScopeTest extends TestCase
             ->assertHasNoActionErrors();
 
         // Sebelumnya seluruh divisi COO (termasuk coo_team dan ojan) ikut terekspor.
-        Excel::assertDownloaded("KPI_UMUM_{$month}.xlsx", function (KpiPerDivisionExport $export): bool {
+        Excel::assertDownloaded("KPI_Semua_{$month}.xlsx", function (KpiPerDivisionExport $export): bool {
             $names = collect($export->sheets()[0]->array())->pluck('name')->all();
 
             return $names === [$this->cooStaff->nama_lengkap];
         });
+    }
+
+    public function test_export_job_level_filter_narrows_both_sheets_for_super_admin(): void
+    {
+        Excel::fake();
+        $month = now()->format('Y-m');
+        $year = now()->format('Y');
+        $ulsDivision = $this->fixtureDivisi($this->uls);
+        $ulsFieldLead = $this->fixtureUser('uls_field_lead', 'KOORDINATOR LAPANGAN', $this->uls);
+        $ulsManager = $this->fixtureUser('uls_manager', 'MANAGER', $this->uls);
+        $this->makeKpi($ulsFieldLead);
+        $this->makeKpi($ulsManager);
+
+        $this->actingAs($this->superAdmin);
+        Livewire::actingAs($this->superAdmin);
+
+        $export = function (string $periode, array $jobLevelIds) use ($ulsDivision, $month, $year): void {
+            Livewire::test(ListKpis::class)
+                ->callAction('export', [
+                    'periode' => $periode,
+                    'export_by' => 'division',
+                    'divisi' => $ulsDivision->id,
+                    'job_level_ids' => $jobLevelIds,
+                    'bulan' => $month,
+                    'tahun' => $year,
+                ])
+                ->assertHasNoActionErrors();
+        };
+
+        $export('month', []);
+        $this->assertExportedNames("KPI_UMUM_{$month}.xlsx", [
+            $this->gmdInUlsDivision->nama_lengkap,
+            $ulsFieldLead->nama_lengkap,
+            $ulsManager->nama_lengkap,
+            $this->ulsStaff->nama_lengkap,
+        ]);
+
+        $export('month', [$this->ulsStaff->role_id, $ulsFieldLead->role_id]);
+        $this->assertExportedNames("KPI_UMUM_{$month}.xlsx", [
+            $this->gmdInUlsDivision->nama_lengkap,
+            $ulsFieldLead->nama_lengkap,
+            $this->ulsStaff->nama_lengkap,
+        ]);
+
+        $export('year', [$ulsFieldLead->role_id]);
+        $this->assertExportedNames("KPI_UMUM_{$year}.xlsx", [$ulsFieldLead->nama_lengkap]);
+
+        $export('year', [$this->fixtureRole('BOD')->id]);
+        $this->assertExportedNames("KPI_UMUM_{$year}.xlsx", []);
+    }
+
+    public function test_export_job_level_filter_keeps_division_within_area_access(): void
+    {
+        Excel::fake();
+        $month = now()->format('Y-m');
+        $ulsManager = $this->fixtureUser('uls_manager', 'MANAGER', $this->uls);
+        $this->makeKpi($ulsManager);
+
+        $this->actingAs($this->scopedAdmin);
+        Livewire::actingAs($this->scopedAdmin);
+
+        Livewire::test(ListKpis::class)
+            ->callAction('export', [
+                'periode' => 'month',
+                'export_by' => 'division',
+                'divisi' => $this->fixtureDivisi($this->uls)->id,
+                'job_level_ids' => [$this->ulsStaff->role_id],
+                'bulan' => $month,
+            ])
+            ->assertHasNoActionErrors();
+
+        $this->assertExportedNames("KPI_UMUM_{$month}.xlsx", [$this->ulsStaff->nama_lengkap]);
+    }
+
+    public function test_export_without_division_or_user_covers_every_division_for_super_admin(): void
+    {
+        Excel::fake();
+        $month = now()->format('Y-m');
+        $year = now()->format('Y');
+        $this->makeKpi($this->superAdmin);
+        $this->makeKpi($this->manager);
+        $staffNames = [
+            $this->cooStaff->nama_lengkap,
+            $this->cooTeam->nama_lengkap,
+            $this->gmdInUlsDivision->nama_lengkap,
+            $this->managerTeam->nama_lengkap,
+            $this->gmdStaff->nama_lengkap,
+            $this->ulsStaff->nama_lengkap,
+        ];
+        $allNames = collect([
+            ...$staffNames,
+            $this->superAdmin->nama_lengkap,
+            $this->scopedAdmin->nama_lengkap,
+            $this->manager->nama_lengkap,
+        ])->sort()->values()->all();
+
+        $this->exportWithoutDivisionOrUser($this->superAdmin, 'month', 'division');
+        $this->assertExportedNames("KPI_Semua_{$month}.xlsx", $allNames);
+
+        $this->exportWithoutDivisionOrUser($this->superAdmin, 'month', 'user', [$this->ulsStaff->role_id]);
+        $this->assertExportedNames("KPI_Semua_{$month}.xlsx", $staffNames);
+
+        $this->exportWithoutDivisionOrUser($this->superAdmin, 'year', 'division', [$this->ulsStaff->role_id]);
+        $this->assertExportedNames("KPI_Semua_{$year}.xlsx", $staffNames);
+    }
+
+    public function test_export_without_division_or_user_stays_within_actor_access(): void
+    {
+        Excel::fake();
+        $month = now()->format('Y-m');
+        $year = now()->format('Y');
+        $ulsTeam = $this->fixtureUser('uls_team', 'STAFF', $this->uls, $this->manager, [
+            'divisi_id' => $this->fixtureDivisi($this->uls)->id,
+        ]);
+        $this->makeKpi($ulsTeam);
+        $this->makeKpi($this->manager);
+        $this->resetAccessMemos();
+
+        $areaAdminNames = [
+            $this->cooTeam->nama_lengkap,
+            $this->scopedAdmin->nama_lengkap,
+            $this->ulsStaff->nama_lengkap,
+            $ulsTeam->nama_lengkap,
+        ];
+        $this->exportWithoutDivisionOrUser($this->scopedAdmin, 'month', 'division');
+        $this->assertExportedNames("KPI_Semua_{$month}.xlsx", $areaAdminNames);
+
+        $this->exportWithoutDivisionOrUser($this->scopedAdmin, 'year', 'user');
+        $this->assertExportedNames("KPI_Semua_{$year}.xlsx", $areaAdminNames);
+
+        $this->exportWithoutDivisionOrUser($this->manager, 'month', 'user');
+        $this->assertExportedNames("KPI_Semua_{$month}.xlsx", [
+            $this->manager->nama_lengkap,
+            $this->managerTeam->nama_lengkap,
+            $ulsTeam->nama_lengkap,
+        ]);
+    }
+
+    public function test_export_lists_all_job_levels_and_keeps_only_matching_visible_users(): void
+    {
+        Excel::fake();
+        $month = now()->format('Y-m');
+        $unusedLevel = $this->fixtureRole('KEPALA REGU');
+        Livewire::actingAs($this->scopedAdmin);
+
+        Livewire::test(ListKpis::class)
+            ->mountAction('export')
+            ->assertFormFieldExists('job_level_ids', fn (CheckboxList $field): bool => $field->getLabel() === 'Jabatan'
+                && $field->getOptions()[$unusedLevel->id] === 'KEPALA REGU'
+                && $field->getOptions()[$this->scopedAdmin->role_id] === 'ADMIN')
+            ->fillForm([
+                'periode' => 'month',
+                'export_by' => 'user',
+                'user_id' => $this->ulsStaff->id,
+                'bulan' => $month,
+            ])
+            ->fillForm(['job_level_ids' => [$this->ulsStaff->role_id]])
+            ->assertFormFieldExists('user_id', fn (Select $field): bool => $field->getOptions() === [
+                $this->cooTeam->id => $this->cooTeam->nama_lengkap,
+                $this->ulsStaff->id => $this->ulsStaff->nama_lengkap,
+            ])
+            ->callMountedAction()
+            ->assertHasNoActionErrors();
+
+        $this->assertExportedNames("KPI_UMUM_{$month}_{$this->ulsStaff->nama_lengkap}.xlsx", [$this->ulsStaff->nama_lengkap]);
+    }
+
+    public function test_export_rejects_a_user_outside_the_selected_job_levels(): void
+    {
+        Excel::fake();
+        Livewire::actingAs($this->scopedAdmin);
+
+        Livewire::test(ListKpis::class)
+            ->callAction('export', [
+                'periode' => 'month',
+                'export_by' => 'user',
+                'user_id' => $this->ulsStaff->id,
+                'job_level_ids' => [$this->manager->role_id],
+                'bulan' => now()->format('Y-m'),
+            ])
+            ->assertHasActionErrors(['user_id']);
     }
 
     public function test_export_sheets_apply_optional_user_constraint(): void
@@ -839,6 +1022,41 @@ class KpiScopeTest extends TestCase
         ]);
 
         return $kpi;
+    }
+
+    /**
+     * @param  list<int>  $jobLevelIds
+     */
+    private function exportWithoutDivisionOrUser(User $actor, string $periode, string $exportBy, array $jobLevelIds = []): void
+    {
+        $this->resetAccessMemos();
+        $this->actingAs($actor);
+        Livewire::actingAs($actor);
+
+        Livewire::test(ListKpis::class)
+            ->callAction('export', [
+                'periode' => $periode,
+                'export_by' => $exportBy,
+                'job_level_ids' => $jobLevelIds,
+                'bulan' => now()->format('Y-m'),
+                'tahun' => now()->format('Y'),
+            ])
+            ->assertHasNoActionErrors();
+    }
+
+    /**
+     * @param  list<string>  $expectedNames
+     */
+    private function assertExportedNames(string $filename, array $expectedNames): void
+    {
+        Excel::assertDownloaded($filename, function (KpiMonthlyExport|KpiPerDivisionExport $export) use ($expectedNames): bool {
+            [$summary, $detail] = $export->sheets();
+
+            $this->assertSame($expectedNames, collect($summary->array())->pluck('name')->all());
+            $this->assertSame($expectedNames, collect($detail->array())->pluck(1)->unique()->sort()->values()->all());
+
+            return true;
+        });
     }
 
     private function makeExtraTask(KpiDetail $parent): KpiDetail
