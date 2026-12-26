@@ -74,6 +74,7 @@ class ListKpis extends ListRecords
                             ->searchable()
                             ->preload()
                             ->options(fn (): array => static::exportDivisionOptions())
+                            ->helperText('Kosongkan untuk semua divisi.')
                             ->visible(fn ($get) => $get('export_by') === 'division' && DataAccessService::isAdmin(auth()->user())),
                         CheckboxList::make('job_level_ids')
                             ->label('Jabatan')
@@ -90,6 +91,7 @@ class ListKpis extends ListRecords
                             ->searchable()
                             ->preload()
                             ->options(fn (Get $get): array => static::exportUserOptions($get('job_level_ids') ?? []))
+                            ->helperText('Kosongkan untuk semua user.')
                             ->visible(fn ($get) => $get('export_by') === 'user' && static::canChooseOtherUsers()),
                         TextInput::make('tahun')
                             ->label('Tahun')
@@ -179,10 +181,13 @@ class ListKpis extends ListRecords
                             return;
                         }
 
-                        $divisiId = filled($requestedDivisiId) ? $requestedDivisiId : ($user?->divisi_id ?? $actor->divisi_id);
-                        $divisi = Divisi::where('id', $divisiId)->first();
-                        $divisionName = $user && $user->divisi ? $user->divisi->name : ($divisi->name ?? $actor->divisi?->name ?? 'Semua');
+                        // Tanpa user dan divisi: semua karyawan dalam $allowedUserIds, bukan hanya divisi actor.
+                        $divisiId = $user ? $user->divisi_id : $requestedDivisiId;
+                        $divisionName = Divisi::find($divisiId)?->name ?? 'Semua';
                         $fileSuffix = $user ? '_'.$user->nama_lengkap : '';
+
+                        // Export setahun untuk semua karyawan memuncak di sekitar 300 MB.
+                        ini_set('memory_limit', '512M');
 
                         if ($isYear) {
                             $year = $data['tahun'];
