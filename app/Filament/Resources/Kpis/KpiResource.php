@@ -496,9 +496,9 @@ class KpiResource extends Resource
                                             ->label('Lower is Better (Negative KPI)')
                                             ->default(false),
                                     ])
-                                    ->createOptionAction(fn (Action $action): Action => $action->visible(fn (): bool => static::canCreateKpiDescriptions()))
+                                    ->createOptionAction(fn (Action $action): Action => $action->visible(fn (): bool => static::canCreateKpiDescriptions($schema->getRecord())))
                                     ->createOptionUsing(function (array $data) use ($schema) {
-                                        abort_unless(static::canCreateKpiDescriptions(), 403);
+                                        abort_unless(static::canCreateKpiDescriptions($schema->getRecord()), 403);
 
                                         $description = KpiDescription::create([
                                             'description' => $data['description'],
@@ -875,11 +875,20 @@ class KpiResource extends Resource
     }
 
     /**
-     * Deskripsi KPI adalah master data: menambahkannya dari form KPI mengikuti KpiDescriptionPolicy (Create:KpiDescription).
+     * Tambah indikator KPI langsung (ikon +) dari form Buat/Ubah KPI terbuka untuk akun yang berhak
+     * membuat KPI atau mengubah KPI tersebut (super admin, admin area, maupun atasan manajerial).
      */
-    protected static function canCreateKpiDescriptions(): bool
+    protected static function canCreateKpiDescriptions(?Model $kpi = null): bool
     {
-        return (bool) auth()->user()?->can('create', KpiDescription::class);
+        $actor = Auth::user();
+
+        if (! $actor instanceof User) {
+            return false;
+        }
+
+        return $kpi instanceof Kpi
+            ? $actor->can('update', $kpi)
+            : $actor->can('create', Kpi::class);
     }
 
     /**

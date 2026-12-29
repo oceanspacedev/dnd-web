@@ -10,6 +10,7 @@ use App\Exports\KpiPerDivisionExport;
 use App\Exports\KpiPerDivisionSummarySheet;
 use App\Filament\Resources\Kpis\KpiResource;
 use App\Filament\Resources\Kpis\Pages\CreateKpi;
+use App\Filament\Resources\Kpis\Pages\EditKpi;
 use App\Filament\Resources\Kpis\Pages\ListKpis;
 use App\Filament\Widgets\ChecklistKPI;
 use App\Models\Area;
@@ -21,6 +22,7 @@ use App\Models\KpiType;
 use App\Models\Position;
 use App\Models\User;
 use App\Services\KpiCacheService;
+use Filament\Actions\Testing\TestAction;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
@@ -407,6 +409,151 @@ class KpiScopeTest extends TestCase
 
         $this->assertEqualsCanonicalizing([$this->ulsStaff->id, $this->cooTeam->id], $created->pluck('user_id')->all());
         $this->assertSame(['2026-11-01', '2026-11-01'], $created->map(fn (Kpi $kpi): string => substr((string) $kpi->date, 0, 10))->all());
+    }
+
+    public function test_inline_kpi_description_creation_is_available_to_authorized_kpi_editors(): void
+    {
+        $this->managerTeam->update(['position_id' => $this->sharedPosition->id]);
+        $asstManager = $this->fixtureUser('gmd_asst_mgr', 'ASSISTANT MANAGER', $this->gmd);
+        $this->fixtureUser('gmd_asst_sub', 'STAFF', $this->gmd, $asstManager);
+        $ulsAdmin = $this->fixtureScopedAdmin('uls_other_admin', $this->uls, [$this->uls]);
+        $ulsAdminKpi = $this->makeKpi($ulsAdmin);
+        $lonelyManager = $this->fixtureUser('lonely_manager', 'MANAGER', $this->gmd);
+        $this->resetAccessMemos();
+
+        $mainAction = TestAction::make('createOption')->schemaComponent('kpi_details_main.0.kpi_description_id_main');
+        $admAction = TestAction::make('createOption')->schemaComponent('kpi_details_adm.0.kpi_description_id_adm');
+        $repAction = TestAction::make('createOption')->schemaComponent('kpi_details_rep.0.kpi_description_id_rep');
+        $createFormState = [
+            'kpi_details_main' => [['count_typeMain' => 'NON']],
+            'kpi_details_adm' => [['count_type' => 'NON']],
+            'kpi_details_rep' => [['count_typeRep' => 'NON']],
+        ];
+
+        $undoRepeaterFake = Repeater::fake();
+
+        try {
+            $this->actingAs($this->manager);
+            Livewire::actingAs($this->manager);
+
+            Livewire::test(CreateKpi::class)
+                ->fillForm($createFormState)
+                ->assertActionVisible($mainAction)
+                ->callAction($mainAction, ['description' => 'Indikator Main Manager', 'is_negative' => true])
+                ->assertHasNoActionErrors()
+                ->assertActionVisible($admAction)
+                ->callAction($admAction, ['description' => 'Indikator Adm Manager', 'is_negative' => false])
+                ->assertHasNoActionErrors()
+                ->assertActionVisible($repAction)
+                ->callAction($repAction, ['description' => 'Indikator Rep Manager', 'is_negative' => false])
+                ->assertHasNoActionErrors();
+
+            $this->assertDatabaseHas('kpi_descriptions', [
+                'description' => 'Indikator Main Manager',
+                'kpi_category_id' => 3,
+                'is_negative' => true,
+            ]);
+            $this->assertDatabaseHas('kpi_descriptions', [
+                'description' => 'Indikator Adm Manager',
+                'kpi_category_id' => 1,
+                'is_negative' => false,
+            ]);
+            $this->assertDatabaseHas('kpi_descriptions', [
+                'description' => 'Indikator Rep Manager',
+                'kpi_category_id' => 2,
+                'is_negative' => false,
+            ]);
+
+            $this->actingAs($asstManager);
+            Livewire::actingAs($asstManager);
+
+            Livewire::test(CreateKpi::class)
+                ->fillForm(['kpi_details_main' => [['count_typeMain' => 'NON']]])
+                ->assertActionVisible($mainAction)
+                ->callAction($mainAction, ['description' => 'Indikator Asst Manager', 'is_negative' => false])
+                ->assertHasNoActionErrors();
+
+            $this->assertDatabaseHas('kpi_descriptions', [
+                'description' => 'Indikator Asst Manager',
+                'kpi_category_id' => 3,
+                'is_negative' => false,
+            ]);
+
+            $this->actingAs($this->scopedAdmin);
+            Livewire::actingAs($this->scopedAdmin);
+
+            Livewire::test(CreateKpi::class)
+                ->fillForm(['kpi_details_main' => [['count_typeMain' => 'NON']]])
+                ->assertActionVisible($mainAction)
+                ->callAction($mainAction, ['description' => 'Indikator Admin Area', 'is_negative' => false])
+                ->assertHasNoActionErrors();
+
+            $this->assertDatabaseHas('kpi_descriptions', [
+                'description' => 'Indikator Admin Area',
+                'kpi_category_id' => 3,
+                'is_negative' => false,
+            ]);
+
+            $this->actingAs($this->superAdmin);
+            Livewire::actingAs($this->superAdmin);
+
+            Livewire::test(CreateKpi::class)
+                ->fillForm(['kpi_details_main' => [['count_typeMain' => 'NON']]])
+                ->assertActionVisible($mainAction)
+                ->callAction($mainAction, ['description' => 'Indikator Super Admin', 'is_negative' => false])
+                ->assertHasNoActionErrors();
+
+            $this->assertDatabaseHas('kpi_descriptions', [
+                'description' => 'Indikator Super Admin',
+                'kpi_category_id' => 3,
+                'is_negative' => false,
+            ]);
+        } finally {
+            $undoRepeaterFake();
+        }
+
+        $this->actingAs($this->manager);
+        Livewire::actingAs($this->manager);
+        $managerDetail = $this->managerTeamKpi->kpi_detail()->firstOrFail();
+        $managerEditAction = TestAction::make('createOption')->schemaComponent("kpi_detail.record-{$managerDetail->id}.kpi_description_id");
+
+        Livewire::test(EditKpi::class, ['record' => $this->managerTeamKpi->getRouteKey()])
+            ->assertActionVisible($managerEditAction)
+            ->callAction($managerEditAction, ['description' => 'Indikator Edit Manager', 'is_negative' => false])
+            ->assertHasNoActionErrors();
+
+        $this->assertDatabaseHas('kpi_descriptions', [
+            'description' => 'Indikator Edit Manager',
+            'kpi_category_id' => $this->managerTeamKpi->kpi_category_id,
+            'is_negative' => false,
+        ]);
+
+        $this->actingAs($this->scopedAdmin);
+        Livewire::actingAs($this->scopedAdmin);
+        $ulsDetail = $this->ulsKpi->kpi_detail()->firstOrFail();
+        $ulsEditAction = TestAction::make('createOption')->schemaComponent("kpi_detail.record-{$ulsDetail->id}.kpi_description_id");
+
+        Livewire::test(EditKpi::class, ['record' => $this->ulsKpi->getRouteKey()])
+            ->assertActionVisible($ulsEditAction)
+            ->callAction($ulsEditAction, ['description' => 'Indikator Edit Admin Area', 'is_negative' => false])
+            ->assertHasNoActionErrors();
+
+        $this->assertDatabaseHas('kpi_descriptions', [
+            'description' => 'Indikator Edit Admin Area',
+            'kpi_category_id' => $this->ulsKpi->kpi_category_id,
+            'is_negative' => false,
+        ]);
+
+        $this->assertTrue(Gate::forUser($this->scopedAdmin)->allows('view', $ulsAdminKpi));
+        $this->assertFalse(Gate::forUser($this->scopedAdmin)->allows('update', $ulsAdminKpi));
+        $this->assertFalse($this->invokeResource('canCreateKpiDescriptions', $ulsAdminKpi));
+        $this->assertTrue($this->invokeResource('canCreateKpiDescriptions', $this->ulsKpi));
+
+        $this->actingAs($this->ulsStaff);
+        $this->assertFalse($this->invokeResource('canCreateKpiDescriptions'));
+
+        $this->actingAs($lonelyManager);
+        $this->assertFalse($this->invokeResource('canCreateKpiDescriptions'));
     }
 
     public function test_export_options_are_scoped_for_area_admin(): void

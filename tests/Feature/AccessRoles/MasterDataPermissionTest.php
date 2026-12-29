@@ -4,7 +4,7 @@ namespace Tests\Feature\AccessRoles;
 
 use App\Filament\Resources\Areas\AreaResource;
 use App\Filament\Resources\Areas\Pages\ManageAreas;
-use App\Filament\Resources\Kpis\Pages\CreateKpi;
+use App\Filament\Resources\KpiDescriptions\Pages\ManageKpiDescriptions;
 use App\Filament\Resources\Users\Pages\ListUsers;
 use App\Imports\UsersImport;
 use App\Models\ApprovalRule;
@@ -21,7 +21,6 @@ use App\Services\DataAccessService;
 use BezhanSalleh\FilamentShield\Resources\Roles\Pages\EditRole;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
-use Filament\Forms\Components\Repeater;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -349,32 +348,23 @@ class MasterDataPermissionTest extends TestCase
     public function test_inline_creation_from_other_forms_needs_the_create_permission(): void
     {
         $createPosition = TestAction::make('createOption')->schemaComponent('position_id');
-        $createDescription = TestAction::make('createOption')->schemaComponent('kpi_details_main.0.kpi_description_id_main');
         $positionModal = fn (): Testable => Livewire::test(ListUsers::class)
             ->selectTableRecords([$this->staff->getKey()])
             ->mountAction(TestAction::make('update_position')->table()->bulk());
-        $kpiForm = fn (): Testable => Livewire::test(CreateKpi::class)
-            ->fillForm(['kpi_details_main' => [['count_typeMain' => 'NON']]]);
-        $undoRepeaterFake = Repeater::fake();
 
-        try {
-            $this->actingAs($this->super);
-            $positionModal()->callAction($createPosition, ['name' => 'POSISI BARU'])->assertHasNoActionErrors();
-            $kpiForm()->callAction($createDescription, ['description' => 'DESKRIPSI BARU'])->assertHasNoActionErrors();
-            $this->assertTrue(Position::query()->where('name', 'POSISI BARU')->exists());
-            $this->assertTrue(KpiDescription::query()->where('description', 'DESKRIPSI BARU')->exists());
+        $this->actingAs($this->super);
+        $positionModal()->callAction($createPosition, ['name' => 'POSISI BARU'])->assertHasNoActionErrors();
+        $this->assertTrue(Position::query()->where('name', 'POSISI BARU')->exists());
+        Livewire::test(ManageKpiDescriptions::class)->assertActionVisible('create');
 
-            $this->superRole->revokePermissionTo(['Create:Position', 'Create:KpiDescription']);
-            $this->actingAs($this->freshSuper());
-            $positionModal()->assertActionHidden($createPosition);
-            $kpiForm()->assertActionHidden($createDescription);
+        $this->superRole->revokePermissionTo(['Create:Position', 'Create:KpiDescription']);
+        $this->actingAs($this->freshSuper());
+        $positionModal()->assertActionHidden($createPosition);
+        Livewire::test(ManageKpiDescriptions::class)->assertActionHidden('create');
 
-            // Admin badan usaha tertentu memegang Create:Position, tetapi Posisi tetap master data super admin.
-            $this->actingAs($this->scoped);
-            $positionModal()->assertActionHidden($createPosition);
-        } finally {
-            $undoRepeaterFake();
-        }
+        // Admin badan usaha tertentu memegang Create:Position, tetapi Posisi tetap master data super admin.
+        $this->actingAs($this->scoped);
+        $positionModal()->assertActionHidden($createPosition);
     }
 
     public function test_users_import_creates_missing_master_data_only_with_the_create_permission(): void
